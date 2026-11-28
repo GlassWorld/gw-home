@@ -24,10 +24,10 @@ WORKDIR /app
 
 RUN addgroup --system appgroup && adduser --system --ingroup appgroup appuser
 
-COPY --from=builder /home/gradle/app/app.jar app.jar
+COPY --from=builder --chown=appuser:appgroup /home/gradle/app/app.jar app.jar
 
 RUN mkdir -p /tmp/gw-home/uploads && \
-    chown -R appuser:appgroup /tmp/gw-home /app
+    chown appuser:appgroup /tmp/gw-home/uploads
 
 USER appuser
 
