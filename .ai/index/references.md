@@ -7,7 +7,7 @@ This document maps task types to the minimum reference documents to read.
 | Task | Documents to Read |
 |------|-----------|
 | Backend API | `docs/backend/backend-rules.md`, `docs/common/architecture.md` |
-| DB / DDL | `docs/backend/database.md`, `docs/backend/domain.md` |
+| DB / DDL | [Database rules and change checklist](../../docs/backend/database.md#db-변경-체크리스트), `docs/backend/domain.md` |
 | Frontend page | `docs/frontend/frontend-rules.md`, `docs/frontend/pages.md` |
 | Frontend API integration | `docs/common/api-contract.md`, `docs/frontend/frontend-rules.md` |
 | Auth (frontend) | `docs/frontend/auth-flow.md`, `docs/common/api-contract.md` |

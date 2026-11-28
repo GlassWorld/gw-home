@@ -26,3 +26,10 @@
 
 - 
 - 
+
+## Verification
+
+- 변경 유형별 검증 기준: 저장소 루트의 `.ai/index/routing.md` → Verification Before Completion
+- 명령 또는 점검 / 대상 / 결과:
+- 미실행 항목과 이유:
+- 구현·검증·배포·대상 DB 적용 상태 구분:

@@ -1,11 +1,8 @@
 ---
 name: create-page
 description: Create a Nuxt3 page component with TypeScript, auth middleware, composable integration, and ApiResponse pattern.
-tags:
-  - frontend
-  - nuxt
-  - page
-  - typescript
+metadata:
+  tags: frontend, nuxt, page, typescript
 ---
 
 # create-page
@@ -47,6 +44,8 @@ Provide implementation:
 - AUTH=required → `definePageMeta({ middleware: 'auth' })`
 - AUTH=guest → `definePageMeta({ middleware: 'guest' })`
 - API calls go through composable — follow `api-connect` pattern
+- Start paging at 1 and consume the composable's converted model. See [API contract](../../../docs/common/api-contract.md).
+- Reuse existing feature-local types and APIs when present; the output paths are defaults, not a reason to create duplicates.
 
 ## Never
 
@@ -58,37 +57,36 @@ Provide implementation:
 ## Example
 
 ```vue
-<!-- pages/board/index.vue -->
+<!-- 게시글 목록 조회의 최소 예제 -->
 <script setup lang="ts">
-import type { PageResponse } from '~/types/api/common'
-import type { BoardListResponse } from '~/types/api/board'
-
 definePageMeta({ middleware: 'auth' })
 
 const { fetchBoardList } = useBoard()
-const currentPage = ref(0)
+const currentPage = ref(1)
 
-const { data: boardPage, pending: isLoading, refresh } = await useAsyncData(
+const { data: boardPage, pending: isLoading, error } = await useAsyncData(
   'boardList',
-  () => fetchBoardList({ page: currentPage.value, size: 20 })
+  () => fetchBoardList({ page: currentPage.value, size: 20 }),
+  { watch: [currentPage] }
 )
 
 const boards = computed(() => boardPage.value?.content ?? [])
-const totalPages = computed(() => boardPage.value?.totalPages ?? 0)
 </script>
 
 <template>
   <div class="board-list-page">
     <h1>게시글 목록</h1>
     <div v-if="isLoading">로딩 중...</div>
-    <BoardListItem
-      v-for="board in boards"
-      :key="board.uuid"
-      :board="board"
-    />
+    <div v-else-if="error">게시글을 불러오지 못했습니다.</div>
+    <div v-else-if="boards.length === 0">게시글이 없습니다.</div>
+    <ul v-else>
+      <li v-for="board in boards" :key="board.boardPostUuid">{{ board.title }}</li>
+    </ul>
   </div>
 </template>
 ```
+
+For a complete screen, use existing common state and pagination components according to `docs/frontend/frontend-rules.md`; this example only illustrates the data flow.
 
 ## Implementation Order
 

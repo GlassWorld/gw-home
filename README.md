@@ -18,10 +18,11 @@ Nuxt3 + Spring Boot 커뮤니티 플랫폼 (Front / Back 통합 관리)
 | Backend Language | Java 21 |
 | Backend Framework | Spring Boot 3.3.5 |
 | DB Access | MyBatis 3.0.3 (JPA/Querydsl 금지) |
-| Database | PostgreSQL 42.7.4 |
+| Database | PostgreSQL (서버 버전은 대상 환경에서 확인) |
+| JDBC Driver | org.postgresql:postgresql 42.7.4 |
 | Auth | Spring Security + jjwt 0.12.6 |
 | Build | Gradle (Multi-module) |
-| Frontend Framework | Nuxt3 3.16.x |
+| Frontend Framework | Nuxt3 (`package.json`: ^3.16.0, 확정 버전은 `package-lock.json` 참조) |
 | Frontend Language | TypeScript |
 
 ## 실행 환경
@@ -51,7 +52,7 @@ gw-home/
 
 ## 도메인
 
-`account` `auth` `profile` `board` `comment` `file` `tag` `favorite` `admin`
+`account` `auth` `profile` `board` `comment` `file` `tag` `favorite` `admin` `notice` `work` `life` `vault`
 
 ## 핵심 규칙
 
@@ -98,4 +99,5 @@ cd gw-home-ui && npm run dev
 | `docs/frontend/` | 프론트 규칙, 페이지, 인증 흐름 |
 | `.ai/` | AI 작업 가이드 |
 | `.ai/AGENTS.md` | AI 진입점 |
-| `todo/` | 작업 순서 및 완료 기준 |
+| `work/todo/` | 작업 순서 및 완료 기준 |
+| `work/review/` | 작업 검토 및 근거 |

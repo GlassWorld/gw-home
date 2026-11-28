@@ -86,3 +86,19 @@ SKILL: {skill-name}
 DOMAIN: {domain}
 INPUT: {task}
 ```
+
+## Verification Before Completion
+
+Apply these checks to the changed behavior after implementation, regardless of complexity. Use targeted tests first; do not add implementation-mirroring tests for simple documentation edits.
+
+| Change | Verification |
+|--------|--------------|
+| Backend | Run affected Gradle module tests; use `./gradlew :gw-home-api:test` for API changes and the affected share/infra-db module tests when those modules change. Use `--tests` to target relevant tests when appropriate. On Windows use `.\gradlew.bat`. |
+| Frontend | From `gw-home-ui`, run `npm run typecheck` and `npm run build`. For visible behavior changes, also check affected states and viewports using `docs/frontend/frontend-rules.md`. |
+| API integration | Check request/response names, nullability, UUID identifiers, and wire-to-model conversion against the actual DTO/composable; verify representative success, error, empty, and paging behavior where applicable. |
+| DB / DDL | Complete the [DB change checklist](../../docs/backend/database.md#db-변경-체크리스트); record SQL validation separately from target DB application. |
+| Docs / skills | Check changed relative links and anchors, referenced files and commands, example consistency with implementation, and skill frontmatter. Run an available skill validator for changed skills. App tests are unnecessary for prose-only edits. |
+
+- Run `git diff --check` on the changed files.
+- Record command or inspection, scope, result, and any unrun check with its reason in the related work document or final report. Do not claim an unrun check passed.
+- Keep implementation, verification, deployment, and target DB application statuses distinct. Existing user changes outside the task are not part of the completion claim.

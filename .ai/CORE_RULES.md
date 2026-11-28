@@ -19,11 +19,6 @@ This document is the single source of truth for absolute project rules.
 - Even if DB columns are named `{table}_idx` and `{table}_uuid`, internal identifiers must be `id` and `uuid`
 - Align `VO` fields with table columns in camelCase, while shared identifiers remain `id` and `uuid`
 - Prefer Lombok `@SuperBuilder` for `VO` and `JVO`
-- Keep service methods focused on business flow and validation
-- Move `toResponse`, `toVo`, and similar conversions out of services into `convert` classes by default
-- Reuse `gw-home-share` utilities for null checks, simple validation, and simple type conversions when possible
-- Place reusable technical utilities and security helpers in `gw-home-share` rather than `gw-home-api/util`
-- Add a one-line Korean role comment above controller and service public methods
 
 ## Backend Service And Controller Policy
 
@@ -33,12 +28,9 @@ This document is the single source of truth for absolute project rules.
 - Prefer `gw-home-share` for reusable null checks, simple validation, simple type conversions, and shared policy constants
 - Prefer `ErrorCode` default messages for common failures; add detailed service messages only when the default is not sufficient
 - Review service-level constants for promotion to shared policy when they are reused across services or domains
-- Add one-line Korean role comments above controller `public` methods describing the request purpose
-- Add one-line Korean role comments above service `public` methods describing the business purpose
-- Keep controller comments request-oriented and service comments business-oriented
-- Write entry, success, and failure logs in service `public` methods
+- Follow the [Comment And Log Policy](#comment-and-log-policy) for method comments and logs
 - Structure service methods in this order when practical: log start -> load actor or prerequisite -> validate and normalize -> assemble model -> call mapper or integration -> enrich or reload -> convert -> log success -> return -> log and rethrow on failure
-- Treat reusable technical helpers under `gw-home-api/util` as candidates for `gw-home-share`
+- Place reusable technical utilities and security helpers in `gw-home-share`; review existing helpers under `gw-home-api/util` for promotion
 - Do not create new shared package names such as `share.model` without first aligning them to the existing `gw-home-share` package structure
 
 ## Database
@@ -65,7 +57,7 @@ This document is the single source of truth for absolute project rules.
 
 ## Frontend
 
-- Do not use abbreviations (`button`, `user`, `index`)
+- Use full words such as `button`, `user`, and `index`; do not abbreviate them to `btn`, `usr`, or `idx`
 - Do not use `any`
 - Use kebab-case for route-oriented files and general TypeScript files
 - Preserve the established naming convention inside existing component directories
@@ -91,8 +83,8 @@ This document is the single source of truth for absolute project rules.
   - one-line purpose summary above methods or functions
   - inline explanation for complex branching
   - purpose summary above SQL blocks
-- Add entry, success, and failure logs to service methods
-- Keep controller comments focused on request purpose and service comments focused on business purpose
+- Add one-line Korean role comments above controller and service `public` methods; describe request purpose for controllers and business purpose for services
+- Add entry, success, and failure logs to service `public` methods
 - In frontend composables, use development-only logging instead of unrestricted `console.log`
 - Add a Korean purpose comment above each SQL block
 

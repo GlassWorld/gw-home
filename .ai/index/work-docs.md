@@ -21,6 +21,7 @@ Naming examples:
 - `##검토` output: a review document for the requested task with Scope, Summary, Findings or scores, Recommended next actions
 - `##계획` output: a todo or plan document for the requested task with Goal, Scope, Current state, Action items, Done criteria
 - `##작업` may update code and documents, but should keep work documents aligned with the current scope
+- Record verification using [routing criteria](routing.md#verification-before-completion): command or inspection, scope, result, and reasons for unrun checks. Distinguish implementation completion from verification, deployment, and target DB application.
 
 ## Template References
 

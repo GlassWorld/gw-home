@@ -1,11 +1,8 @@
 ---
 name: create-service
 description: Create a backend Service class with @Transactional, Mapper injection, and BusinessException handling.
-tags:
-  - backend
-  - service
-  - spring
-  - transactional
+metadata:
+  tags: backend, service, spring, transactional
 ---
 
 # create-service
@@ -41,6 +38,7 @@ Provide implementation:
 - Write methods: `@Transactional`
 - Inject Mapper via constructor (`@RequiredArgsConstructor`)
 - Null result → throw `BusinessException(ErrorCode.NOT_FOUND)`
+- Follow the role comments, logging, and conversion responsibility in [backend-rules](../../../docs/backend/backend-rules.md).
 
 ## Never
 
@@ -51,27 +49,35 @@ Provide implementation:
 
 ## Example
 
+This read-only list example follows the current `BoardService.getBoardPostList` flow. Imports are omitted. Use the actual domain Mapper, DTO, and convert methods rather than inventing parallel models.
+
 ```java
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class BoardService {
 
     private final BoardMapper boardMapper;
 
     @Transactional(readOnly = true)
-    public BoardResponse findBoard(String boardUuid) {
-        BrdPstVo board = boardMapper.selectBoardByUuid(boardUuid);
-        if (board == null) throw new BusinessException(ErrorCode.NOT_FOUND);
-        return BoardResponse.from(board);
-    }
-
-    @Transactional
-    public void saveBoard(CreateBoardRequest req, String loginId) {
-        boardMapper.insertBoard(BrdPstVo.builder()
-            .ttl(req.getTitle())
-            .cntnt(req.getContent())
-            .createdBy(loginId)
-            .build());
+    // 게시글 목록을 조회한다.
+    public PageResponse<BoardPostSummaryResponse> getBoardPostList(BoardPostListRequest request) {
+        log.info("getBoardPostList 시작");
+        try {
+            BrdPstListSrchVo query = BoardConvert.toSearchVo(request);
+            List<BoardPostSummaryResponse> content = boardMapper.selectBoardPostList(query)
+                    .stream()
+                    .map(BoardConvert::toSummaryResponse)
+                    .toList();
+            long totalCount = boardMapper.countBoardPostList(query);
+            PageResponse<BoardPostSummaryResponse> response = PageResponse.of(
+                    content, query.getPage(), query.getSize(), totalCount);
+            log.info("getBoardPostList 완료 - totalCount: {}", totalCount);
+            return response;
+        } catch (RuntimeException exception) {
+            log.error("getBoardPostList 실패", exception);
+            throw exception;
+        }
     }
 }
 ```
