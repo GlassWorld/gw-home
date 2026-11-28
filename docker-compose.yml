@@ -1,6 +1,15 @@
+x-logging: &container-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
 
   backend:
+    volumes:
+      - uploads:/tmp/gw-home/uploads
+    logging: *container-logging
     image: ghcr.io/glassworld/gw-home-backend:latest
     ports:
       - "8080:8080"
@@ -14,6 +23,7 @@ services:
     restart: unless-stopped
 
   frontend:
+    logging: *container-logging
     image: ghcr.io/glassworld/gw-home-frontend:latest
     ports:
       - "3000:3000"
@@ -24,6 +34,9 @@ services:
     restart: unless-stopped
     depends_on:
       - backend
+
+volumes:
+  uploads:
 
 networks:
   app-network:

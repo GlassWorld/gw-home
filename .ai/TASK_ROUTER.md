@@ -11,14 +11,4 @@ Use these documents instead:
 
 ## DB Change Checklist
 
-If the task includes DB changes, include this checklist in the related task document.
-
-```text
-- [ ] Write DDL change SQL
-- [ ] Review existing data impact
-- [ ] Confirm NULL / DEFAULT policy
-- [ ] Check index impact
-- [ ] Prepare rollback SQL
-- [ ] Define deployment order
-- [ ] Confirm whether data migration is required
-```
+The checklist is maintained in [Database rules](../docs/backend/database.md#db-변경-체크리스트). Use that section for DB changes.

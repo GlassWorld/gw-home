@@ -145,6 +145,7 @@ onMounted(async () => {
   <main class="login-page">
     <section class="login-page__shell">
       <header class="login-page__hero">
+        <img class="login-page__logo" src="/icons/logo-256.png" alt="유리세계" width="96" height="96" fetchpriority="high" />
         <p class="login-page__eyebrow">YOUR PERSONAL WORKSPACE</p>
         <h1 class="login-page__brand">Glass World</h1>
         <p class="login-page__subtitle">일상을 정리하는 나만의 업무 공간</p>
@@ -195,6 +196,7 @@ onMounted(async () => {
 .login-page { display: grid; flex: 1; place-items: center; width: 100%; min-height: 100vh; min-height: 100dvh; padding: 48px var(--panel-padding); }
 .login-page__shell { display: grid; gap: var(--section-gap); width: min(100%, 420px); }
 .login-page__hero { display: grid; gap: 12px; text-align: center; }
+.login-page__logo { display: block; justify-self: center; width: 96px; height: 96px; border-radius: var(--radius-small); object-fit: contain; }
 .login-page__eyebrow { margin: 0; color: var(--color-primary); font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.16em; }
 .login-page__brand { margin: 0; color: var(--color-text); font-size: clamp(2rem, 8vw, 2.75rem); font-weight: 750; letter-spacing: -0.055em; line-height: 1.2; }
 .login-page__subtitle { margin: 0; color: var(--color-text-muted); font-size: 0.9375rem; }

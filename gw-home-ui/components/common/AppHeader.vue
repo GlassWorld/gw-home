@@ -56,7 +56,7 @@ function closeMemo() {
           <span /><span /><span />
         </button>
         <NuxtLink class="app-header__brand" to="/dashboard">
-          <span class="app-header__brand-mark" aria-hidden="true">G</span>
+          <img class="app-header__brand-mark" src="/icons/logo-256.png" alt="" width="32" height="32" />
           Glass World
         </NuxtLink>
       </div>
@@ -82,7 +82,7 @@ function closeMemo() {
 .app-header__start, .app-header__actions { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .app-header__actions { margin-left: auto; }
 .app-header__brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 1.0625rem; font-weight: 750; letter-spacing: -0.04em; white-space: nowrap; }
-.app-header__brand-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--color-primary); color: var(--color-on-primary); font-size: 1.125rem; }
+.app-header__brand-mark { display: block; flex: none; width: 32px; height: 32px; border-radius: var(--radius-small); object-fit: contain; }
 .app-header__menu-button, .app-header__icon-button {
   display: inline-flex; flex: none; align-items: center; justify-content: center;
   width: var(--button-height); height: var(--button-height); padding: 0; border: 1px solid var(--color-border);
@@ -106,6 +106,8 @@ function closeMemo() {
   .app-header__inner { gap: 12px; }
   .app-header__start, .app-header__actions { gap: 6px; }
   .app-header__brand { font-size: 0.9375rem; }
-  .app-header__brand-mark, .app-header__profile-link { display: none; }
+  .app-header__brand { gap: 6px; }
+  .app-header__brand-mark { width: 28px; height: 28px; }
+  .app-header__profile-link { display: none; }
 }
 </style>

@@ -67,8 +67,8 @@ record PageResponse<T>(
     "content": [{ "uuid": "abc", "title": "제목" }],
     "page": 1,
     "size": 20,
-    "totalCount": 150,
-    "totalPages": 8
+    "total_count": 150,
+    "total_pages": 8
   },
   "message": null
 }
@@ -94,6 +94,8 @@ record PageResponse<T>(
 
 ## 프론트엔드 타입 예시
 
+`~/types/api/common`의 `PageResponse<T>`는 화면용 camelCase 모델이다. 서버 응답을 직접 받는 타입은 snake_case로 별도 선언하고 composable에서 변환한다. 아래 `PageResponseWire`와 변환 함수는 설명용 예제이며 현재 공통 모듈의 export가 아니다.
+
 ```typescript
 export interface ApiResponse<T> {
   success: boolean
@@ -108,41 +110,73 @@ export interface PageResponse<T> {
   totalCount: number
   totalPages: number
 }
+
+interface PageResponseWire<T> {
+  content: T[]
+  page: number
+  size: number
+  total_count: number
+  total_pages: number
+}
+
+// 서버 페이징 응답과 각 항목을 화면용 모델로 변환한다.
+function toPageResponse<TWire, TModel>(
+  source: PageResponseWire<TWire>,
+  convertItem: (item: TWire) => TModel
+): PageResponse<TModel> {
+  return {
+    content: source.content.map(convertItem),
+    page: source.page,
+    size: source.size,
+    totalCount: source.total_count,
+    totalPages: source.total_pages
+  }
+}
 ```
 
 ## 프론트엔드 호출 원칙
 
 - 모든 API 호출은 `ApiResponse<T>` 기준으로 처리한다
 - `response.data`를 사용하기 전에 `response.success`를 먼저 확인한다
-- 목록 응답은 `ApiResponse<PageResponse<T>>`로 가정한다
+- 목록 wire 응답은 `ApiResponse<PageResponseWire<TWire> | null>`로 받고 화면용 `PageResponse<TModel>`로 변환한다. 모든 목록이 페이징되는 것은 아니므로 해당 엔드포인트 계약을 확인한다
 - 오류 메시지는 `response.message` 또는 `FetchError.data.message`에서 꺼낸다
 - 응답 식별자는 `_idx`가 아니라 `uuid`만 사용한다
 - composable 내부에서 `ApiResponse`를 벗기고 페이지에는 실제 `data`만 전달하는 방식을 권장한다
-- 백엔드 응답 JSON은 `snake_case` 이므로 프론트 타입 정의와 매핑 시 이를 기준으로 처리한다
+- 백엔드 응답 JSON은 `snake_case` 이므로 프론트 타입 정의와 매핑 시 이를 기준으로 처리한다. TypeScript 타입 지정만으로 런타임 필드명이 바뀌지 않는다
+- 현재 공통 `ApiResponse<T>`의 `data`는 `T`다. null 가능 응답은 `ApiResponse<T | null>`, 데이터 없는 성공 응답은 `ApiResponse<null>`로 표현하고 실제 데이터를 쓰기 전 null을 확인한다
 
 ## 예시 코드
+
+게시글 목록의 일부 필드만 사용하는 예제다. 위 `PageResponseWire`·`toPageResponse`를 함께 사용한다. 실제 전체 필드와 API 기본 URL·인증 처리는 [use-board.ts](../../gw-home-ui/composables/use-board.ts)를 참고한다.
 
 ```typescript
 import type { ApiResponse, PageResponse } from '~/types/api/common'
 
-export function useBoard() {
-  const fetchBoard = async (boardUuid: string) => {
-    const response = await $fetch<ApiResponse<BoardResponse>>(`/api/v1/boards/${boardUuid}`)
-    if (!response.success) {
-      throw new Error(response.message ?? '게시글 조회에 실패했습니다.')
-    }
-    return response.data
-  }
+interface BoardSummaryWire {
+  board_post_uuid: string
+  title: string
+  created_at: string
+}
 
-  const fetchBoardList = async () => {
-    const response = await $fetch<ApiResponse<PageResponse<BoardListResponse>>>('/api/v1/boards')
-    if (!response.success) {
-      throw new Error(response.message ?? '게시글 목록 조회에 실패했습니다.')
-    }
-    return response.data
-  }
+interface BoardSummaryModel {
+  boardPostUuid: string
+  title: string
+  createdAt: string
+}
 
-  return { fetchBoard, fetchBoardList }
+// 게시글 목록의 서버 응답을 화면용 목록으로 변환한다.
+async function fetchBoardList(page = 1): Promise<PageResponse<BoardSummaryModel>> {
+  const response = await $fetch<ApiResponse<PageResponseWire<BoardSummaryWire> | null>>(
+    '/api/v1/boards', { query: { page, size: 20 } }
+  )
+  if (!response.success || response.data === null) {
+    throw new Error(response.message ?? '게시글 목록 조회에 실패했습니다.')
+  }
+  return toPageResponse(response.data, board => ({
+    boardPostUuid: board.board_post_uuid,
+    title: board.title,
+    createdAt: board.created_at
+  }))
 }
 ```
 

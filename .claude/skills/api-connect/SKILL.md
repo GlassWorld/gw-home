@@ -1,12 +1,8 @@
 ---
 name: api-connect
-description: Create frontend TypeScript types and composable for API integration based on ApiResponse<T> contract.
-tags:
-  - frontend
-  - api
-  - nuxt
-  - composable
-  - typescript
+description: Create frontend wire types, model conversion, and composables for the project API contract.
+metadata:
+  tags: frontend, api, nuxt, composable, typescript
 ---
 
 # api-connect
@@ -45,7 +41,9 @@ Provide implementation:
 - All API responses assumed to be wrapped in `ApiResponse<T>`
 - Unwrap inside composable — return `data` only to the caller
 - Check `response.success` before accessing `response.data`
-- Paging: `ApiResponse<PageResponse<T>>`
+- Paging: receive snake_case wire fields, then convert to the camelCase `PageResponse<T>` used by screens. Type annotations do not rename JSON fields.
+- Use `ApiResponse<T | null>` when data can be null; check both success and data before reading fields.
+- Reuse the feature's existing API/types and base URL or authorized fetch setup. Confirm request body and query naming independently from response naming.
 - Import `ApiResponse`, `PageResponse` from `~/types/api/common`
 - Variable/function names: camelCase full name (no abbreviations)
 
@@ -56,64 +54,43 @@ Provide implementation:
 - ❌ Return raw `ApiResponse` from composable — unwrap before returning
 - ❌ Inline `$fetch` in page components — always through composable
 
-## Type Example
+## Wire And Model Conversion
+
+Use the [API contract examples](../../../docs/common/api-contract.md#프론트엔드-타입-예시) as the maintained source for wire types, nullable envelopes, and paging conversion.
+
+- Wire fields: `board_post_uuid`, `created_at`, `total_count`, `total_pages`.
+- Converted model fields: `boardPostUuid`, `createdAt`, `totalCount`, `totalPages`.
+- Map nested items as well as paging fields. Do not cast a wire object to a screen model and return it unchanged.
+- The contract's `PageResponseWire` is an example, not an existing export from `~/types/api/common`.
+- Confirm the selected endpoint's DTO, nullability, and identifier name; do not assume every domain uses plain `uuid`.
+- Refer to [use-board.ts](../../../gw-home-ui/composables/use-board.ts) and [board types](../../../gw-home-ui/types/api/board.ts) for the existing implementation. Extend existing modules instead of duplicating them.
+
+## Empty Response And Error Handling
+
+This example belongs inside a composable. `authorizedFetch` comes from the existing `useAuth()` integration; use the selected endpoint's actual authentication requirements.
 
 ```typescript
-// types/api/board.ts
-export interface BoardResponse {
-  uuid: string
-  title: string
-  content: string
-  createdBy: string
-  createdAt: string
-}
-
-export interface BoardListResponse {
-  uuid: string
-  title: string
-  createdBy: string
-  createdAt: string
-}
-
-export interface BoardListParams {
-  page?: number
-  size?: number
-  keyword?: string
-}
-```
-
-## Composable Patterns
-
-```typescript
-// Single fetch
-const fetchBoard = async (uuid: string): Promise<BoardResponse> => {
-  const response = await $fetch<ApiResponse<BoardResponse>>(`/api/v1/boards/${uuid}`)
-  if (!response.success || response.data === null) throw new Error(response.message ?? '조회 실패')
-  return response.data
-}
-
-// Paging list
-const fetchBoardList = async (params?: BoardListParams): Promise<PageResponse<BoardListResponse>> => {
-  const response = await $fetch<ApiResponse<PageResponse<BoardListResponse>>>('/api/v1/boards', { query: params })
-  if (!response.success || response.data === null) throw new Error(response.message ?? '목록 조회 실패')
-  return response.data
-}
-
-// Void (create / update / delete)
-const deleteBoard = async (uuid: string): Promise<void> => {
-  const response = await $fetch<ApiResponse<null>>(`/api/v1/boards/${uuid}`, { method: 'DELETE' })
-  if (!response.success) throw new Error(response.message ?? '삭제 실패')
-}
-
-// With 4xx error handling (login etc.)
+import type { ApiResponse } from '~/types/api/common'
 import type { FetchError } from 'ofetch'
-try {
-  const response = await $fetch<ApiResponse<LoginResponse>>('/api/v1/auth/login', {
-    method: 'POST', body: { loginId, password }
-  })
-  if (!response.success || !response.data) throw new Error(response.message ?? '로그인 실패')
-} catch (error) {
-  const fetchError = error as FetchError<ApiResponse<null>>
-  throw new Error(fetchError.data?.message ?? '로그인 실패')
+
+const { authorizedFetch } = useAuth()
+
+// 게시글을 삭제하고 서버의 오류 메시지를 호출자에게 전달한다.
+const deleteBoard = async (boardUuid: string): Promise<void> => {
+  try {
+    const response = await authorizedFetch<ApiResponse<null>>(
+      `/api/v1/boards/${boardUuid}`, { method: 'DELETE' }
+    )
+    if (!response.success) throw new Error(response.message ?? '삭제 실패')
+  } catch (error) {
+    const fetchError = error as FetchError<ApiResponse<null>>
+    throw new Error(
+      fetchError.data?.message ?? (error instanceof Error ? error.message : '삭제 실패')
+    )
+  }
 }
 ```
+
+## Verification
+
+Follow the Frontend and API integration checks in [routing](../../../.ai/index/routing.md#verification-before-completion). Verify one representative response through the conversion, including null/empty data and page totals; record checks not run and why.
