@@ -1,5 +1,12 @@
+x-logging: &container-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   frontend:
+    logging: *container-logging
     image: ghcr.io/glassworld/gw-home-frontend:latest
     container_name: gw-fe-app
     restart: always
@@ -12,6 +19,7 @@ services:
           - frontend
 
   nginx:
+    logging: *container-logging
     image: nginx:latest
     container_name: gw-fe-nginx
     restart: always
@@ -31,6 +39,7 @@ services:
       - app-network
 
   certbot:
+    logging: *container-logging
     image: certbot/certbot:latest
     container_name: gw-fe-certbot
     profiles:

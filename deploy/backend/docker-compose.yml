@@ -1,5 +1,12 @@
+x-logging: &container-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
+    logging: *container-logging
     image: postgres:15
     container_name: gw-be-db
     restart: always
@@ -15,8 +22,11 @@ services:
       - app-network
 
   backend:
+    logging: *container-logging
     image: ghcr.io/glassworld/gw-home-backend:latest
     container_name: gw-be-api
+    volumes:
+      - uploads:/tmp/gw-home/uploads
     restart: always
     depends_on:
       - db
@@ -37,6 +47,9 @@ services:
 
 volumes:
   db-data:
+  uploads:
+    name: gw-home-uploads
+    external: true
 
 networks:
   app-network:
