@@ -11,14 +11,20 @@ export default defineNuxtConfig({
     head: {
       title: 'Glass World',
       meta: [
-        { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content' }
+        { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content' },
+        { name: 'theme-color', content: '#050608' }
       ],
       link: [
         {
           rel: 'icon',
           type: 'image/x-icon',
-          href: '/favicon.ico'
-        }
+          href: '/favicon.ico?v=glass-world-space'
+        },
+        { rel: 'icon', type: 'image/png', sizes: '16x16', href: '/icons/favicon-16.png' },
+        { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/icons/favicon-32.png' },
+        { rel: 'icon', type: 'image/png', sizes: '48x48', href: '/icons/favicon-48.png' },
+        { rel: 'apple-touch-icon', sizes: '180x180', href: '/icons/apple-touch-icon.png' },
+        { rel: 'manifest', href: '/manifest.webmanifest' }
       ]
     }
   },
