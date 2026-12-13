@@ -21,8 +21,8 @@ const items = [
   ['테스트 서버', null, [2, 4, 7]],
   ['디자인 보드', 'design-team', [0, 8]],
   ['개인 쇼핑', 'glass', [1, 9]],
-  ['긴 제목 테스트'.repeat(20), 'long'.repeat(42), [10, 3, 7, 8, 4]],
-  ...Array.from({length:27}, (_, i) => ['보관 계정 ' + (i + 1), 'demo' + i, [i % 8]])
+  ['긴 제목 테스트'.repeat(20), 'long'.repeat(42), [10, 3, 7, 8, 4], '예시메모'.repeat(90)],
+  ...Array.from({length:27}, (_, i) => ['보관 계정 ' + (i + 1), 'demo' + i, i === 25 ? [] : [i % 8]])
 ].map(([title, login_id, assigned, memo]) => ({
   title, login_id, memo, credential_uuid: randomUUID(), categories: assigned.map(i => tags[i])
 }))
@@ -114,13 +114,62 @@ const service = http.createServer(async (req, res) => {
         [...document.querySelectorAll('.results, .vault-result, .tag-tray')].every(el => el.scrollWidth <= el.clientWidth + 1)))
     }
 
+    // 가로 스크롤이 없어도 카드 높이가 줄어들어 다음 행과 겹칠 수 있다.
+    const verifyGeometry = async (target, cards) => {
+      const layout = await target.evaluate(() => {
+        const bounds = element => element.getBoundingClientRect()
+        const root = document.querySelector('.vault-page')
+        const list = root.querySelector('.results')
+        const entries = [...list.querySelectorAll('.vault-result')]
+        const rects = entries.map(bounds)
+        const issues = []
+        const overlaps = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+          Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+        rects.forEach((rect, index) => {
+          if (rects.slice(0, index).some(other => overlaps(rect, other))) issues.push([index, 'row overlap'])
+          const identity = entries[index].querySelector('.identity')
+          const left = bounds(identity).left
+          if (['strong', 'small'].some(selector => Math.abs(bounds(identity.querySelector(selector)).left - left) > 1)) {
+            issues.push([index, 'title or login is indented'])
+          }
+          const parts = [...entries[index].querySelectorAll('.identity, .memo, .tags, .copies, .copy, .star, .vault-tag')]
+          for (const part of parts) {
+            const box = bounds(part)
+            if (box.width <= 0 || box.height <= 0 || box.top < rect.top - 1 || box.bottom > rect.bottom + 1 ||
+                box.left < rect.left - 1 || box.right > rect.right + 1 || part.scrollWidth > part.clientWidth + 1) {
+              issues.push([index, part.className, 'outside'])
+            }
+          }
+          const zones = parts.filter(part => !part.matches('.copy, .vault-tag')).map(bounds)
+          if (zones.some((a, i) => zones.slice(i + 1).some(b => overlaps(a, b)))) issues.push([index, 'content overlap'])
+        })
+        const shell = root.parentElement
+        const gutter = parseFloat(getComputedStyle(root).getPropertyValue('--page-gutter'))
+        return {
+          issues,
+          width: Math.round(bounds(root).width),
+          expected: Math.min(1280, shell.clientWidth - 2 * gutter),
+          columns: rects.filter(rect => Math.abs(rect.top - rects[0].top) < 1).length,
+          scroll: list.scrollHeight - list.clientHeight
+        }
+      })
+      assert.deepEqual(layout.issues, [])
+      assert(Math.abs(layout.width - layout.expected) <= 1, 'common page width ' + JSON.stringify(layout))
+      assert(layout.scroll <= 1, 'results must use page scrolling')
+      if (cards && layout.width >= 720) assert(layout.columns >= 2)
+      if (!cards || layout.width < 576) assert.equal(layout.columns, 1)
+    }
+
     await visit()
     await count(36)
     await rows.nth(0).locator('.star').click()
     await rows.nth(2).locator('.star').click()
-    for (const [width, height] of [[1440,900],[1280,800],[768,1024],[390,844],[360,800],[820,430]]) {
+    for (const [width, height] of [[1920,1080],[1440,900],[1280,800],[1100,768],[768,1024],[390,844],[360,800],[820,430]]) {
       await page.setViewportSize({width, height})
+      await page.mouse.move(0, 0)
+      await page.evaluate(() => window.scrollTo(0, 0))
       await noOverflow()
+      await verifyGeometry(page, false)
       await capture('vault-' + width)
       if (width <= 390) {
         assert(await rows.first().locator('.password span').isVisible())
@@ -137,7 +186,17 @@ const service = http.createServer(async (req, res) => {
       await input.press('Escape')
       await count(36)
       await button('카드형 보기로 전환').click()
+      await rows.first().locator('.memo').waitFor()
+      await page.mouse.move(0, 0)
       await noOverflow()
+      await verifyGeometry(page, true)
+      await capture('vault-cards-' + width)
+      await input.fill('긴 제목')
+      await count(1)
+      await noOverflow()
+      await input.press('Escape')
+      await count(36)
+      await verifyGeometry(page, true)
       await button('목록형 보기로 전환').click()
       await button('신규 등록').click()
       await page.locator('.vault-modal__form').waitFor()
@@ -147,9 +206,21 @@ const service = http.createServer(async (req, res) => {
       await page.locator('.vault-modal__form').waitFor({state:'hidden'})
       console.log('PASS layout and tag selection', width, height)
     }
+    const mobile = await browser.newContext({ viewport: {width: 360, height: 800}, hasTouch: true, isMobile: true })
+    await mobile.addCookies([{ url: start, name: 'gw-home-access-token', value: 'fixture' }])
+    const touch = await mobile.newPage()
+    touch.setDefaultTimeout(4500)
+    await touch.goto(start + '/vault', {waitUntil:'networkidle'})
+    await touch.getByRole('button', { name: '카드형 보기로 전환' }).tap()
+    await touch.locator('.vault-result.card').first().waitFor()
+    await verifyGeometry(touch, true)
+    assert(await touch.evaluate(() => document.querySelector('.copy').clientHeight >= 38 &&
+      document.querySelector('.vault-search input').clientHeight >= 42))
+    await mobile.close()
+    console.log('PASS touch card layout and control heights')
     assert.equal(passwords.length,0)
     await page.setViewportSize({width:1280, height:800})
-    assert.equal(reads.length, 1)
+    assert.equal(reads.length, 2)
     assert.equal(await page.getByRole('link',{name:'태그 관리'}).count(), 0)
     await tag('업무').click()
     await count(8)
@@ -174,7 +245,7 @@ const service = http.createServer(async (req, res) => {
     await count(1)
     assert.equal(await current.locator('strong').textContent(), 'GitHub')
     assert.equal(new URL(page.url()).search, '')
-    assert.equal(reads.length, 1)
+    assert.equal(reads.length, 2)
     await input.fill('missing')
     await button('검색 조건 초기화').waitFor()
     await input.press('Enter')
@@ -183,7 +254,10 @@ const service = http.createServer(async (req, res) => {
     await input.focus()
     await input.press('ArrowUp')
     assert.equal(await current.locator('strong').textContent(), '보관 계정 27')
+    await current.waitFor()
+    await page.waitForFunction(() => document.querySelector('.vault-result[aria-current="true"]').getBoundingClientRect().bottom <= innerHeight)
     await input.press('ArrowDown')
+    await page.waitForFunction(() => document.querySelector('.vault-result[aria-current="true"]').getBoundingClientRect().top >= document.querySelector('.app-header').getBoundingClientRect().bottom)
     await input.press('ArrowDown')
     assert.equal(await current.locator('strong').textContent(), 'GitHub')
     await input.dispatchEvent('keydown', { key:'Enter', isComposing:true })

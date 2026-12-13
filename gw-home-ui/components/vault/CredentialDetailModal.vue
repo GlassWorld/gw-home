@@ -194,7 +194,7 @@ async function handleDelete() {
   max-width: 100%;
   flex: none;
   padding: 3px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-small);
   background: color-mix(in srgb, var(--tag, var(--color-accent)) 10%, var(--color-surface));
   color: var(--tag, var(--color-accent));
   font-size: 0.78rem;

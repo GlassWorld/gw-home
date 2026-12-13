@@ -19,116 +19,135 @@ const emit = defineEmits<{
   copy: [field: CopyField]
 }>()
 const name = computed(() => [props.credential.title, props.credential.loginId].filter(Boolean).join(' '))
-const initial = computed(() => Array.from(props.credential.title.trim())[0]?.toUpperCase() || '·')
-const tone = computed(() => ['blue', 'green', 'purple', 'orange'][props.credential.title.charCodeAt(0) % 4])
 </script>
 
 <template>
-  <li class="vault-result" :class="{ card }" :aria-current="current ? 'true' : undefined">
-    <button type="button" class="identity" :aria-label="name + ' 상세'" :title="name" @click="emit('detail')">
-      <span class="symbol" :class="tone" aria-hidden="true">{{ initial }}</span>
-      <span class="name"><strong>{{ credential.title }}</strong><small>{{ credential.loginId || '아이디 없음' }}</small></span>
-    </button>
-    <p v-if="card" class="memo">{{ credential.memo?.trim() || '메모가 없습니다.' }}</p>
+  <li class="vault-result" :class="card ? 'card content-panel page-panel-padding-md' : 'row'"
+    :aria-current="current ? 'true' : undefined">
+    <div class="result-heading">
+      <button type="button" class="identity" :aria-label="name + ' 상세'" :title="name" @click="emit('detail')">
+        <strong>{{ credential.title }}</strong>
+        <small>{{ credential.loginId || '아이디 없음' }}</small>
+      </button>
+      <button type="button" class="star" :aria-label="name + ' 즐겨찾기'" :aria-pressed="favorite"
+        :title="favorite ? '즐겨찾기 해제' : '즐겨찾기에 추가'" @click="emit('favorite')">
+        <VaultIcon name="star" />
+      </button>
+    </div>
     <div v-if="credential.categories.length" class="tags">
       <VaultTag v-for="tag in credential.categories" :key="tag.categoryUuid" :tag="tag" compact
         :selected="picked.includes(tag.categoryUuid)" @click="emit('tag', tag.categoryUuid)" />
     </div>
+    <p v-if="card && credential.memo?.trim()" class="memo">{{ credential.memo }}</p>
     <div class="copies">
-      <button type="button" class="copy" :aria-label="name + ' 아이디 복사'" :disabled="copying || !credential.loginId"
+      <CommonBaseButton class="copy" variant="secondary" :size="card ? 'medium' : 'small'"
+        :aria-label="name + ' 아이디 복사'" :disabled="copying || !credential.loginId"
         :title="credential.loginId ? '아이디 복사' : '등록된 아이디가 없습니다'" @click="emit('copy', 'login')">
-        <VaultIcon name="copy" /><span>아이디</span>
-      </button>
-      <button type="button" class="copy password" :aria-label="name + ' 비밀번호 복사'" :disabled="copying"
+        <VaultIcon name="copy" /><span>{{ card ? '아이디 복사' : '아이디' }}</span>
+      </CommonBaseButton>
+      <CommonBaseButton class="copy password" variant="secondary" :size="card ? 'medium' : 'small'"
+        :aria-label="name + ' 비밀번호 복사'" :disabled="copying"
         title="비밀번호 복사" @click="emit('copy', 'password')">
-        <VaultIcon name="key" /><span>비밀번호</span>
-      </button>
+        <VaultIcon name="key" /><span>{{ card ? '비밀번호 복사' : '비밀번호' }}</span>
+      </CommonBaseButton>
     </div>
-    <button type="button" class="star" :aria-label="name + ' 즐겨찾기'" :aria-pressed="favorite"
-      :title="favorite ? '즐겨찾기 해제' : '즐겨찾기에 추가'" @click="emit('favorite')">
-      <VaultIcon name="star" />
-    </button>
   </li>
 </template>
 
 <style scoped>
 .vault-result {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 32% auto 34px;
-  gap: 8px;
-  align-items: center;
   min-width: 0;
-  min-height: 66px;
-  padding: 7px 10px;
-  border-radius: 9px;
+  scroll-margin-block: calc(var(--header-height) + var(--section-gap)) var(--section-gap);
 }
-.vault-result:hover { background: var(--color-surface-muted); }
-.vault-result[aria-current=true] { background: var(--color-primary-soft); }
-button { display: flex; align-items: center; justify-content: center; min-width: 0; padding: 0; border: 0; background: none; color: inherit; border-radius: 7px; }
-.identity { gap: 11px; text-align: left; padding: 4px 0; justify-content: flex-start; }
+.vault-result[aria-current=true] {
+  background: var(--color-primary-soft);
+  box-shadow: inset 3px 0 var(--color-primary);
+}
+.identity, .star {
+  padding: 0;
+  color: var(--color-text);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+}
+.identity { display: block; min-width: 0; text-align: left; }
 .identity:hover strong { color: var(--color-primary-strong); }
-.symbol {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  font-weight: 700;
-  color: var(--color-primary);
-  background: color-mix(in srgb, currentColor 11%, var(--color-surface));
+.identity strong, .identity small, .memo {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
-.symbol.green { color: #72d5cb; }
-.symbol.purple { color: #c0a4fe; }
-.symbol.orange { color: #ffa77f; }
-.name { min-width: 0; }
-.name strong, .name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.name strong { font-size: 14px; font-weight: 650; }
-.name small, .memo { font-size: 12px; color: var(--color-text-muted); }
-.tags, .copies { display: flex; align-items: center; gap: 6px; }
-.tags { flex-wrap: wrap; padding-right: 5px; min-width: 0; }
-.copies { grid-column: 3; }
-.copy { gap: 5px; font-size: 12px; min-height: 33px; padding: 5px 9px; color: var(--color-text-muted); background: var(--color-surface); border: 1px solid var(--color-border-strong); }
-.copy svg { width: 15px; height: 15px; }
-.password { color: var(--color-primary); }
-.copy:hover:enabled { color: var(--color-primary-strong); border-color: var(--color-primary); }
-.copy:disabled { opacity: .48; }
-.star { color: var(--color-text-muted); min-height: 36px; }
+.identity strong { font-size: 1rem; line-height: 1.4; }
+.identity small { color: var(--color-text-muted); font-size: .875rem; }
+.star {
+  display: flex;
+  align-items: center;
+  flex: none;
+  justify-content: center;
+  min-width: var(--button-height);
+  min-height: var(--button-height);
+  color: var(--color-text-muted);
+}
 .star:hover { background: var(--color-surface-strong); }
 .star[aria-pressed=true] svg { fill: currentColor; color: var(--color-warning); }
-.memo { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-@container vault (max-width: 680px) {
-  .vault-result { grid-template-columns: minmax(0,1fr) auto 36px; gap: 3px 6px; padding: 7px 6px; }
-  .copies { grid-column: 2; }
-  .tags { grid-row: 2; grid-column: 1 / -1; padding-left: 47px; }
+.tags, .copies { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.tags { flex-wrap: wrap; }
+.copy { white-space: nowrap; }
+.password { color: var(--color-primary-strong); }
+.copy svg { width: 16px; height: 16px; }
+
+/* 목록에만 열 배치를 적용한다. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+  grid-template-areas: 'identity tags copies star';
+  align-items: center;
+  gap: var(--section-gap);
+  padding: var(--card-padding) var(--panel-padding);
+}
+.row + .row { border-top: 1px solid var(--color-border); }
+.row:not([aria-current]):hover { background: var(--color-surface-muted); }
+.row .result-heading { display: contents; }
+.row .identity { grid-area: identity; }
+.row .star { grid-area: star; }
+.row .tags { grid-area: tags; }
+.row .copies { grid-area: copies; }
+
+/* 카드 높이는 내용에 맞춰 늘리고 같은 줄의 복사 버튼을 아래에 정렬한다. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  container: credential / inline-size;
+}
+.card .result-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2); }
+.memo {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: .875rem;
+}
+.card .identity { flex: 1; }
+.card .copies { margin-top: auto; padding-top: var(--space-3); border-top: 1px solid var(--color-border); }
+.card .copy { flex: 1; min-width: 0; }
+@container credential (max-width: 300px) {
+  .copy svg { display: none; }
+  .copy { padding-inline: var(--space-2); }
+}
+@container vault (max-width: 720px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'identity copies star' 'tags tags tags';
+    gap: 0 var(--space-2);
+    padding: var(--mobile-panel-padding);
+  }
+  .row .tags { margin-top: var(--space-2); }
 }
 @container vault (max-width: 550px) {
-  .identity { gap: 7px; }
-  .copy { padding: 5px 7px; white-space: nowrap; }
-  .copy svg { display: none; }
-  .tags { padding-left: 43px; gap: 5px; }
+  .row .copy svg { display: none; }
+  .row .identity strong { font-size: .9375rem; }
+  .row .identity small { font-size: .8125rem; }
+  .row .copy { padding-inline: var(--space-2); }
 }
-@container vault (max-width: 385px) {
-  .vault-result { gap: 3px 4px; }
-  .symbol { display: none; }
-  .tags { padding-left: 0; }
-  .name strong { font-size: 13px; }
-  .name small { font-size: 11.5px; }
-  .copies { gap: 4px; }
-}
-@media (pointer: coarse), (max-width: 767px) {
-  .star, .copy { min-height: 40px; }
-  .star { min-width: 36px; }
-}
-.card {
-  grid-template-columns: minmax(0, 1fr) 36px;
-  gap: 10px;
-  padding: 12px;
-  align-content: start;
-  border: 1px solid var(--color-border);
-}
-.card .star { grid-area: 1 / 2; }
-.card .memo, .card .tags, .card .copies { grid-column: 1 / -1; grid-row: auto; padding: 0; }
-.card .copy { flex: 1; width: auto; }
-.card .copy span { display: inline; }
 </style>
