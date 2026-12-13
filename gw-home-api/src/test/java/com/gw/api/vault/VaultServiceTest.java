@@ -18,6 +18,7 @@ import com.gw.infra.db.mapper.vault.VaultCredentialCategoryMapper;
 import com.gw.infra.db.mapper.vault.VaultMapper;
 import com.gw.share.common.exception.BusinessException;
 import com.gw.share.common.exception.ErrorCode;
+import com.gw.share.common.util.VaultPasswordEncryptor;
 import com.gw.share.vo.account.AcctVo;
 import com.gw.share.vo.vault.CrdVo;
 import java.time.OffsetDateTime;
@@ -45,6 +46,8 @@ class VaultServiceTest {
     private AccountLookupService accountLookupService;
 
     private VaultService vaultService;
+    private final VaultPasswordEncryptor encryptor = new VaultPasswordEncryptor(
+            java.util.Base64.getEncoder().encodeToString(new byte[64]));
 
     @BeforeEach
     void setUp() {
@@ -52,7 +55,8 @@ class VaultServiceTest {
                 vaultMapper,
                 vaultCategoryMapper,
                 vaultCredentialCategoryMapper,
-                accountLookupService
+                accountLookupService,
+                encryptor
         );
     }
 
@@ -95,8 +99,7 @@ class VaultServiceTest {
         doAnswer(invocation -> {
             CrdVo credential = invocation.getArgument(0);
             credential.setIdx(15L);
-            credential.setUuid("credential-uuid");
-            return null;
+            return 1;
         }).when(vaultMapper).insertCredential(any(CrdVo.class));
         when(vaultMapper.selectCredentialByIdx(15L)).thenReturn(
                 CrdVo.builder()
@@ -105,7 +108,6 @@ class VaultServiceTest {
                         .mbrAcctIdx(7L)
                         .ttl("메일 계정")
                         .lgnId("tester@example.com")
-                        .pwd("password1234")
                         .memo("개인 메모")
                         .createdBy("tester_a")
                         .createdAt(OffsetDateTime.parse("2026-03-29T10:00:00+09:00"))
@@ -121,6 +123,8 @@ class VaultServiceTest {
         CrdVo savedCredential = credentialCaptor.getValue();
 
         assertEquals(7L, savedCredential.getMbrAcctIdx());
+        assertEquals(encryptor.keyId(), savedCredential.getPwdKid());
+        assertEquals(request.password(), encryptor.decrypt(7L, savedCredential.getUuid(), savedCredential.getPwd()));
         assertEquals("tester_a", savedCredential.getCreatedBy());
         assertEquals("credential-uuid", response.credentialUuid());
         assertEquals("메일 계정", response.title());
@@ -162,6 +166,30 @@ class VaultServiceTest {
         assertEquals(ErrorCode.NOT_FOUND, exception.getErrorCode());
         assertEquals(ErrorCode.NOT_FOUND.getMessage(), exception.getMessage());
         verify(vaultMapper, never()).deleteCredential(any(), any(), any());
+    }
+
+    @Test
+    void revealIsOwnerScopedAndNeverAcceptsPlaintext() {
+        String uuid = java.util.UUID.randomUUID().toString();
+        when(accountLookupService.getAccountByLoginId("tester")).thenReturn(createAccount(7L, "tester"));
+        when(vaultMapper.selectCredentialPassword(uuid, 7L))
+                .thenReturn(encryptor.encrypt(7L, uuid, "  exact  "), "plain", null);
+        assertEquals("  exact  ", vaultService.revealPassword(uuid, "tester"));
+        assertThrows(IllegalStateException.class, () -> vaultService.revealPassword(uuid, "tester"));
+        assertThrows(BusinessException.class, () -> vaultService.revealPassword(uuid, "tester"));
+    }
+
+    @Test
+    void omittedPasswordIsPreservedAndNewPasswordIsEncrypted() {
+        String uuid = java.util.UUID.randomUUID().toString();
+        CrdVo original = CrdVo.builder().idx(15L).uuid(uuid).mbrAcctIdx(7L).build();
+        when(accountLookupService.getAccountByLoginId("tester")).thenReturn(createAccount(7L, "tester"));
+        when(vaultMapper.selectCredential(uuid, 7L)).thenReturn(original);
+        when(vaultMapper.updateCredential(original)).thenReturn(1);
+        vaultService.updateCredential(uuid, new SaveCredentialRequest("A", List.of(), null, null, null), "tester");
+        org.junit.jupiter.api.Assertions.assertNull(original.getPwd());
+        vaultService.updateCredential(uuid, new SaveCredentialRequest("A", List.of(), null, " new ", null), "tester");
+        assertEquals(" new ", encryptor.decrypt(7L, uuid, original.getPwd()));
     }
 
     private AcctVo createAccount(Long idx, String loginId) {

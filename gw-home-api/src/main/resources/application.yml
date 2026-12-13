@@ -24,6 +24,9 @@ google:
     client-id: ${GOOGLE_OAUTH_CLIENT_ID:}
     client-secret: ${GOOGLE_OAUTH_CLIENT_SECRET:}
 
+vault:
+  encryption-key: ${VAULT_ENCRYPTION_KEY:}
+
 work:
   notifications:
     enabled: ${WORK_NOTIFICATIONS_ENABLED:false}

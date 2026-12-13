@@ -114,7 +114,7 @@ CREATE INDEX idx_brd_pst_uuid ON tb_brd_pst (brd_pst_uuid);
 | 4단계 생성 | `tb_wrk_ntf_dlvr` | 발송 회차·계정별 중복 방지·시도/결과 이력 |
 | 5단계 재사용 | `tb_work_unit`, `tb_wrk_todo` | 간트·완료 통계는 새 테이블 없이 일정·진행률·완료 시각 조회 |
 | 보고서 보존 | `tb_wrk_dly_rpt`, `tb_wrk_dly_rpt_wrk_unit`, `tb_wrk_wkl_rpt` | 기존 테이블·행 유지. 리뉴얼 적용 SQL에 생성·변경·삭제 없음 |
-| Git 보존 | `tb_wrk_git_acct`, `tb_wrk_git_prj`, `tb_wrk_unit_git_cfg`, `tb_wrk_unit_git_prj` | 기존 연동·데이터 유지. 리뉴얼 적용 SQL에서 변경하지 않음 |
+| Git 보존 | `tb_wrk_git_acct`, `tb_wrk_git_prj`, `tb_wrk_unit_git_cfg`, `tb_wrk_unit_git_prj` | 런타임 연동 종료. 기존 데이터와 복구용 DDL 보존 |
 
 메일을 보내지 않아도 현재 TODO 쓰기 로직의 예약 취소·동기화가 알림 테이블을 사용하므로 **3개 모두 생성해야 한다.** 생성 자체는 메일을 활성화하지 않는다. `WORK_NOTIFICATIONS_ENABLED=false`를 유지한다.
 
@@ -146,7 +146,7 @@ psql --dbname="service=gw-home" --set=ON_ERROR_STOP=1 --file=gw-home-infra-db/sr
 
 - 계정 등 앱 기반 도메인 생성이 끝난 `home` 스키마를 전제로 `tb_work_unit.sql` → `tb_wrk_todo.sql` → `tb_wrk_ntf.sql` 순서로 실행한다. 작업 세션의 `search_path`를 `home`으로 명시하고 트랜잭션 안에서 실행한다.
 - 신규 `tb_wrk_todo.sql`에는 이미 `cmpl_at`과 일정 인덱스가 있으므로 완료 시각 추가 파일은 필수가 아니다. 마지막에는 동일한 확인 SQL을 실행한다.
-- Git 기능을 새로 설치할 때는 계정·업무 다음에 `tb_wrk_git_acct.sql` → `tb_wrk_git_prj.sql` → `tb_wrk_unit_git_cfg.sql` → `tb_wrk_unit_git_prj.sql`을 적용한다. 기존 DB의 Git 테이블은 재생성하지 않는다.
+- GitLab 연동은 종료했다. 기존 Git 테이블은 보관용이며 신규 설치에 필요하지 않다.
 - 종료된 보고서 테이블은 현재 앱 실행의 필수 조건이 아니다. 보관·복구용 DDL과 기존 데이터는 유지한다.
 - `docs/all-ddl.sql`은 참고용 스냅샷으로, 모든 도메인의 최신 설치 파일을 대신하지 않는다. 기존 테이블이 있는 `home`에서는 오류로 중단하며 데이터 삭제 구문은 없다.
 
@@ -211,3 +211,8 @@ node gw-home-api/src/test/resources/work/renewal-schema.cjs gw-home-api/build/ve
 - 기존 PostgreSQL 15 이상 DB에는 [tb_note.sql](../../gw-home-infra-db/src/main/resources/sql/ddl/note/tb_note.sql) 전체를 API 배포 전에 실행한다. home 스키마의 회원 계정과 업무 테이블, 업무와 소유자의 복합 유일 인덱스가 필요하다.
 - 새 스키마 정의는 [all-ddl.sql](../all-ddl.sql)에도 반영했다. 프로필 빠른 메모는 복사하거나 변경하지 않는다.
 - 복구 시 이전 UI와 API를 먼저 복원한다. 데이터가 없는 경우만 [rollback.sql](../../gw-home-infra-db/src/main/resources/sql/ddl/note/rollback.sql)로 두 신규 테이블을 제거할 수 있다.
+
+## 자격증명 암호화
+
+- 기존 DB에는 [수동 전환 절차](vault-migration.md)에 따라 [tb_vlt_crd_encrypt.sql](../../gw-home-infra-db/src/main/resources/sql/ddl/vault/tb_vlt_crd_encrypt.sql)을 실행한다. 새 앱에서 기존 값을 사용하려면 먼저 키와 DB 전환을 준비해야 한다.
+- 신규 DB는 [tb_vlt_crd.sql](../../gw-home-infra-db/src/main/resources/sql/ddl/vault/tb_vlt_crd.sql) 또는 통합 DDL을 사용한다. 행이 없더라도 첫 등록 전에 전용 키가 필요하다.

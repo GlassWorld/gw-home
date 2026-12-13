@@ -18,7 +18,9 @@ public interface VaultMapper {
 
     CrdVo selectCredential(@Param("uuid") String uuid, @Param("mbrAcctIdx") Long mbrAcctIdx);
 
-    void insertCredential(CrdVo credential);
+    String selectCredentialPassword(@Param("uuid") String uuid, @Param("mbrAcctIdx") Long mbrAcctIdx);
+
+    int insertCredential(CrdVo credential);
 
     int updateCredential(CrdVo credential);
 

@@ -4,7 +4,6 @@ import WorkUnitForm from './WorkUnitForm.vue'
 import { useWorkUnitManagement } from '../composables/use-work-unit-management'
 
 const {
-  availableGitProjects,
   categoryFilterOptions,
   editingWorkUnitUuid,
   filters,
@@ -31,11 +30,9 @@ const {
   <main class="page-container page-stack work-page">
     <section class="content-panel page-panel-padding-lg work-page__hero">
       <CommonBasePageHeader title="업무등록 관리" eyebrow="Work"
-        description="업무와 연결 프로젝트를 관리하고, 업무별 할 일을 확인하세요. 최근 수정순으로 표시합니다.">
-        <p class="work-page__helper-copy">Git 토큰과 계정은 개인 Git 계정관리에서 관리하고, 업무에는 프로젝트만 연결합니다.</p>
+        description="업무를 등록하고, 업무별 할 일을 확인하세요. 최근 수정순으로 표시합니다.">
         <template #actions>
           <CommonBaseButton variant="secondary" to="/work/todos">업무 세부 작업</CommonBaseButton>
-          <CommonBaseButton variant="secondary" to="/work/git-accounts">Git 계정관리</CommonBaseButton>
           <CommonBaseButton @click="startCreate">업무 등록</CommonBaseButton>
         </template>
         <template #summary>
@@ -136,22 +133,6 @@ const {
               <p class="work-page__description">
                 {{ workUnit.description || '설명 없음' }}
               </p>
-
-              <div class="work-page__project-list">
-                <span class="work-page__project-label">연결 프로젝트</span>
-                <div v-if="workUnit.gitProjects.length" class="work-page__project-badges">
-                  <span
-                    v-for="gitProject in workUnit.gitProjects"
-                    :key="gitProject.gitProjectUuid"
-                    class="work-page__project-badge"
-                  >
-                    {{ gitProject.projectName }}
-                  </span>
-                </div>
-                <span v-else class="work-page__project-empty">
-                  연결된 프로젝트 없음
-                </span>
-              </div>
             </div>
 
             <div class="work-page__item-actions">
@@ -180,7 +161,6 @@ const {
     <WorkUnitForm
       v-model="formState"
       :visible="isFormVisible"
-      :available-git-projects="availableGitProjects"
       :is-submitting="isSubmitting"
       :is-editing="Boolean(editingWorkUnitUuid)"
       @submit="handleSubmit"
@@ -214,12 +194,6 @@ const {
 .work-page__summary span {
   color: var(--color-text-muted);
   font-size: 0.82rem;
-}
-
-.work-page__helper-copy {
-  margin: 10px 0 0;
-  color: var(--color-text-muted);
-  line-height: 1.5;
 }
 
 .work-page__summary strong {
@@ -386,35 +360,6 @@ const {
   color: var(--color-text-muted);
   line-height: 1.6;
   word-break: break-word;
-}
-
-.work-page__project-list {
-  display: grid;
-  gap: 8px;
-}
-
-.work-page__project-label,
-.work-page__project-empty {
-  color: var(--color-text-muted);
-  font-size: 0.88rem;
-}
-
-.work-page__project-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.work-page__project-badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 30px;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: var(--color-primary-soft);
-  border: 1px solid var(--color-border);
-  color: var(--color-text);
-  font-size: 0.82rem;
 }
 
 .work-page__item-actions {

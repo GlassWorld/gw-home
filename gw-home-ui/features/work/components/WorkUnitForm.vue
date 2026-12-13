@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import type { SaveWorkUnitPayload, WorkGitProject, WorkUnitStatus } from '~/types/work'
+import type { SaveWorkUnitPayload, WorkUnitStatus } from '~/types/work'
 import SearchableSelect from '~/components/common/SearchableSelect.vue'
 import { applySelectableValueFromOptions } from '~/utils/selectable'
 
 const props = defineProps<{
   visible: boolean
   modelValue: SaveWorkUnitPayload
-  availableGitProjects: WorkGitProject[]
   isSubmitting: boolean
   isEditing: boolean
 }>()
@@ -36,20 +35,6 @@ function updateStatus(status: string) {
   })
 }
 
-function toggleGitProject(gitProjectUuid: string, checked: boolean) {
-  const currentGitProjectUuids = props.modelValue.gitProjectUuids
-
-  if (checked) {
-    updateField('gitProjectUuids', [...new Set([...currentGitProjectUuids, gitProjectUuid])])
-    return
-  }
-
-  updateField(
-    'gitProjectUuids',
-    currentGitProjectUuids.filter((currentUuid) => currentUuid !== gitProjectUuid)
-  )
-}
-
 function handleSubmit() {
   emit('submit')
 }
@@ -60,11 +45,11 @@ function handleSubmit() {
     :visible="visible"
     eyebrow="Work"
     :title="isEditing ? '업무 수정' : '업무 등록'"
-    width="min(980px, 92vw)"
+    width="min(760px, 92vw)"
     @close="emit('close')"
   >
     <p class="work-unit-form__description">
-      업무명, 카테고리, 상태를 입력하고 필요하면 개인 Git 계정관리에서 등록한 프로젝트를 연결할 수 있습니다.
+      업무명과 카테고리, 진행 상태를 입력하세요.
     </p>
 
     <form class="work-unit-form" @submit.prevent="handleSubmit">
@@ -111,53 +96,10 @@ function handleSubmit() {
           rows="4"
           maxlength="1000"
           :value="modelValue.description ?? ''"
-          placeholder="업무 설명이나 보고 작성 시 참고할 내용을 입력합니다."
+          placeholder="업무 설명이나 참고할 내용을 입력하세요."
           @input="updateField('description', ($event.target as HTMLTextAreaElement).value)"
         />
       </label>
-
-      <section class="work-unit-form__field work-unit-form__field--wide work-unit-form__git">
-        <div class="work-unit-form__git-header">
-          <div>
-            <span>연결 프로젝트</span>
-            <p class="work-unit-form__git-description">
-              업무에 관련된 Git 프로젝트를 연결해 함께 관리할 수 있습니다.
-            </p>
-          </div>
-          <CommonBaseButton variant="secondary" size="small" type="button" to="/work/git-accounts">
-            Git 계정관리
-          </CommonBaseButton>
-        </div>
-
-        <div v-if="availableGitProjects.length" class="work-unit-form__git-list">
-          <label
-            v-for="gitProject in availableGitProjects"
-            :key="gitProject.gitProjectUuid"
-            class="work-unit-form__git-card work-unit-form__git-card--selectable"
-          >
-            <div class="work-unit-form__git-card-header">
-              <div class="work-unit-form__git-card-heading">
-                <input
-                  type="checkbox"
-                  :checked="modelValue.gitProjectUuids.includes(gitProject.gitProjectUuid)"
-                  @change="toggleGitProject(gitProject.gitProjectUuid, ($event.target as HTMLInputElement).checked)"
-                >
-                <strong>{{ gitProject.projectName }}</strong>
-              </div>
-              <span class="work-unit-form__git-provider">{{ gitProject.provider }}</span>
-            </div>
-
-            <div class="work-unit-form__git-meta">
-              <span>{{ gitProject.gitAccountLabel }}</span>
-              <span>{{ gitProject.repositoryUrl }}</span>
-            </div>
-          </label>
-        </div>
-
-        <p v-else class="work-unit-form__git-empty">
-          등록된 Git 프로젝트가 없습니다. Git 계정관리에서 계정과 프로젝트를 먼저 등록하면 여기서 연결할 수 있습니다.
-        </p>
-      </section>
     </form>
 
     <template #actions>
@@ -220,70 +162,9 @@ function handleSubmit() {
   border-color: var(--color-primary);
 }
 
-.work-unit-form__git {
-  gap: 14px;
-}
-
-.work-unit-form__git-header,
-.work-unit-form__git-card-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 14px;
-  align-items: flex-start;
-}
-
-.work-unit-form__git-description,
-.work-unit-form__git-empty {
-  margin: 6px 0 0;
-  color: var(--color-text-muted);
-  line-height: 1.5;
-}
-
-.work-unit-form__git-list {
-  display: grid;
-  gap: 14px;
-}
-
-.work-unit-form__git-card {
-  display: grid;
-  gap: 12px;
-  padding: var(--card-padding);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-medium);
-  background: var(--color-surface-muted);
-}
-
-.work-unit-form__git-card--selectable {
-  cursor: pointer;
-}
-
-.work-unit-form__git-card-heading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.work-unit-form__git-meta {
-  display: grid;
-  gap: 6px;
-  color: var(--color-text-muted);
-  line-height: 1.5;
-}
-
-.work-unit-form__git-provider {
-  color: var(--color-accent);
-  font-size: 0.82rem;
-  font-weight: 700;
-}
-
 @media (max-width: 768px) {
   .work-unit-form {
     grid-template-columns: 1fr;
-  }
-
-  .work-unit-form__git-header,
-  .work-unit-form__git-card-header {
-    display: grid;
   }
 }
 </style>

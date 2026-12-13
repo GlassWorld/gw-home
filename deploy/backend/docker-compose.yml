@@ -32,6 +32,7 @@ services:
       - db
     environment:
       SPRING_PROFILES_ACTIVE: dev
+      VAULT_ENCRYPTION_KEY: ${VAULT_ENCRYPTION_KEY:-}
       DB_URL: jdbc:postgresql://db:5432/gw?currentSchema=home
       DB_USERNAME: gw
       DB_PASSWORD: ${DB_PASSWORD}

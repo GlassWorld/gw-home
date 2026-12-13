@@ -23,8 +23,9 @@ public class CrdVo extends BaseVo {
     // 로그인 ID
     private String lgnId;
 
-    // 비밀번호
+    // 등록·변경 시에만 사용하는 암호문과 전용 키 식별자
     private String pwd;
+    private String pwdKid;
 
     // 메모
     private String memo;

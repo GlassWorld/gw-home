@@ -42,10 +42,10 @@ tag       tag management
 favorite  likes and favorites
 admin     admin features
 notice    notices
-work      work units, todos, reports, and notifications
+work      work units, todos, and notifications
 life      personal todos and daily checks
 note      private notes, folders, tags, work links, and trash
-vault     vault items and categories
+vault     credentials with encrypted passwords and categories
 ```
 
 Domain names above follow the current controller packages. Dependency versions are maintained in `gradle/libs.versions.toml` and `gw-home-ui/package.json` / `package-lock.json`; update this summary when those facts change.

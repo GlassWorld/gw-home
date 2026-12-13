@@ -22,7 +22,7 @@ export function useVaultPage() {
   const authStore = useAuthStore()
   const route = useRoute()
   const router = useRouter()
-  const { fetchCredentialList } = useVaultApi()
+  const { fetchCredentialList, copyCredentialPassword } = useVaultApi()
   const { fetchCategoryList } = useVaultCategoryApi()
   const { showToast } = useToast()
 
@@ -141,10 +141,10 @@ export function useVaultPage() {
 
   async function copyCredential(credential: Credential) {
     try {
-      await navigator.clipboard.writeText(credential.password)
+      await copyCredentialPassword(credential.credentialUuid)
       showToast('복사되었습니다.', { variant: 'success' })
     } catch {
-      showToast('클립보드 복사에 실패했습니다.', { variant: 'error' })
+      showToast('비밀번호를 가져오거나 복사하지 못했습니다.', { variant: 'error' })
     }
   }
 

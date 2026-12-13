@@ -9,6 +9,7 @@ import com.gw.infra.db.mapper.vault.VaultCredentialCategoryMapper;
 import com.gw.infra.db.mapper.vault.VaultMapper;
 import com.gw.share.common.exception.BusinessException;
 import com.gw.share.common.exception.ErrorCode;
+import com.gw.share.common.util.VaultPasswordEncryptor;
 import com.gw.share.vo.account.AcctVo;
 import com.gw.share.vo.vault.CatVo;
 import com.gw.share.vo.vault.CrdCatVo;
@@ -19,8 +20,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +34,7 @@ public class VaultService {
 
     private static final Pattern MULTI_WHITESPACE_PATTERN = Pattern.compile("\\s+");
 
+    private final VaultPasswordEncryptor encryptor;
     private final VaultMapper vaultMapper;
     private final VaultCategoryMapper vaultCategoryMapper;
     private final VaultCredentialCategoryMapper vaultCredentialCategoryMapper;
@@ -40,8 +44,10 @@ public class VaultService {
             VaultMapper vaultMapper,
             VaultCategoryMapper vaultCategoryMapper,
             VaultCredentialCategoryMapper vaultCredentialCategoryMapper,
-            AccountLookupService accountLookupService
+            AccountLookupService accountLookupService,
+            @Lazy VaultPasswordEncryptor encryptor
     ) {
+        this.encryptor = encryptor;
         this.vaultMapper = vaultMapper;
         this.vaultCategoryMapper = vaultCategoryMapper;
         this.vaultCredentialCategoryMapper = vaultCredentialCategoryMapper;
@@ -51,7 +57,7 @@ public class VaultService {
     @Transactional(readOnly = true)
     // 로그인 사용자의 자격증명 목록을 조회한다.
     public List<CredentialResponse> getCredentialList(String keyword, List<String> categoryUuids, String loginId) {
-        log.info("getCredentialList 시작 - loginId: {}, keyword: {}, categoryUuids: {}", loginId, keyword, categoryUuids);
+        log.info("getCredentialList 시작");
         AcctVo account = getAccountByLoginId(loginId);
         Map<Long, CatVo> categoryByIdx = getCategoryByIdxMap();
         List<CrdVo> credentialList = vaultMapper.selectCredentialList(
@@ -80,21 +86,47 @@ public class VaultService {
         return response;
     }
 
+    // 소유자가 명시적으로 요청한 한 건만 복호화한다.
+    @Transactional(readOnly = true)
+    public String revealPassword(String uuid, String loginId) {
+        log.info("revealPassword 시작");
+        try {
+            Long owner = getAccountByLoginId(loginId).getIdx();
+            String encrypted = vaultMapper.selectCredentialPassword(uuid, owner);
+            if (encrypted == null) {
+                throw new BusinessException(ErrorCode.NOT_FOUND);
+            }
+            String password = encryptor.decrypt(owner, uuid, encrypted);
+            log.info("revealPassword 완료");
+            return password;
+        } catch (RuntimeException ex) {
+            log.warn("revealPassword 실패");
+            throw ex;
+        }
+    }
+
     // 로그인 사용자의 자격증명을 생성한다.
     public CredentialResponse saveCredential(SaveCredentialRequest request, String loginId) {
-        log.info("saveCredential 시작 - loginId: {}, title: {}", loginId, request.title());
+        log.info("saveCredential 시작");
         AcctVo account = getAccountByLoginId(loginId);
         List<Long> categoryIdxList = getCategoryIndexes(request.categoryUuids());
 
+        validatePassword(request.password());
+        String uuid = UUID.randomUUID().toString();
         CrdVo credential = CrdVo.builder()
+                .uuid(uuid)
+                .pwdKid(encryptor.keyId())
                 .mbrAcctIdx(account.getIdx())
                 .ttl(request.title())
                 .lgnId(request.loginId())
-                .pwd(request.password())
+                .pwd(encryptor.encrypt(account.getIdx(), uuid, request.password()))
                 .memo(request.memo())
                 .createdBy(loginId)
                 .build();
-        vaultMapper.insertCredential(credential);
+        if (vaultMapper.insertCredential(credential) != 1) {
+            log.error("saveCredential 실패 - 금고 키 불일치");
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "금고 키 설정을 확인하세요.");
+        }
         replaceCredentialCategoryMappings(credential.getIdx(), categoryIdxList);
 
         CredentialResponse response = getCredentialByIndex(credential.getIdx());
@@ -111,11 +143,18 @@ public class VaultService {
 
         credential.setTtl(request.title());
         credential.setLgnId(request.loginId());
-        credential.setPwd(request.password());
+        if (request.password() != null) {
+            validatePassword(request.password());
+            credential.setPwdKid(encryptor.keyId());
+            credential.setPwd(encryptor.encrypt(account.getIdx(), credential.getUuid(), request.password()));
+        }
         credential.setMemo(request.memo());
         credential.setUpdatedBy(loginId);
 
-        vaultMapper.updateCredential(credential);
+        if (vaultMapper.updateCredential(credential) != 1) {
+            log.error("updateCredential 실패 - 대상 또는 금고 키 불일치");
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "수정할 자격증명과 금고 키 설정을 확인하세요.");
+        }
         replaceCredentialCategoryMappings(credential.getIdx(), categoryIdxList);
 
         CredentialResponse response = getCredential(uuid, loginId);
@@ -131,6 +170,12 @@ public class VaultService {
         vaultCredentialCategoryMapper.deleteCredentialCategoryMappings(credential.getIdx());
         vaultMapper.deleteCredential(uuid, account.getIdx(), loginId);
         log.info("deleteCredential 완료 - loginId: {}, uuid: {}", loginId, uuid);
+    }
+
+    private void validatePassword(String password) {
+        if (password == null || password.isBlank()) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "비밀번호를 입력하세요.");
+        }
     }
 
     private CrdVo getCredentialVo(String uuid, Long mbrAcctIdx) {

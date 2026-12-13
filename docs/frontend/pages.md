@@ -32,7 +32,6 @@
 | `/work/todos/[workUnitUuid]` | `pages/work/todos/[workUnitUuid].vue` | 업무별 TODO 트리 상세 관리 | O |
 | `/work/gantt` | `pages/work/gantt/index.vue` | 간트차트·모바일 일정 목록·기간/업무 필터 | O |
 | `/work/statistics` | `pages/work/statistics/index.vue` | 완료 추이·현재 현황·업무별 진행률 | O |
-| `/work/git-accounts` | `pages/work/git-accounts/index.vue` | Git 계정 및 저장소 연동 관리 | O |
 | `/vault` | `pages/vault/index.vue` | 자격증명 보관함 | O |
 | `/settings` | `pages/settings/index.vue` | 계정 설정 | O |
 | `/security` | `pages/security/index.vue` | OTP와 보안 설정 | O |
@@ -104,13 +103,19 @@
 - 기존 `WorkTodoDetailModal`은 최하위 TODO에 `WorkTodoReminderPanel`을 조합한다. 설정 시간대의 날짜/시간으로 저장·취소하며 완료/설정 미준비를 안내한다. 공통 버튼·상태·모달, 다크 토큰·모바일 폼 규칙을 재사용한다.
 - 메일 상세 링크 `/work/todos/{workUnitUuid}?todo={todoUuid}`는 기존 트리를 읽은 후 일치하는 본인 TODO 모달을 연다. 없는 항목이나 다른 사용자 데이터는 열지 않는다.
 
+### 자격증명
+
+- 목록과 상세를 열 때는 비밀번호를 받지 않는다. 카드와 목록의 복사 버튼은 해당 항목 한 건만 요청한다.
+- 상세에서 15초간 표시를 선택하면 일시적으로 원문을 보여 준다. 숨기기·닫기·다른 항목 전환 시 표시를 해제한다.
+- 수정 시 새 비밀번호를 비워 두면 기존 암호문이 유지된다. 입력한 비밀번호의 앞뒤 공백은 보존한다.
+
 ### 업무와 관리자 화면
 
 - 업무 관리와 업무별 TODO 트리 등록·수정·완료 처리
 - 통합 내 할 일의 빠른 등록은 소속 업무를 선택해 루트 항목으로 추가한다. 상세·수정·하위 추가·완료 취소는 기존 트리 폼과 편집 로직을 공유한다.
 - 오늘·예정·지연·완료·일정 없음 분류는 서버 기준이며 현재 완료율 분모는 조회 조건에 해당하는 최하위 항목이다. 기기의 시간대를 표시하고 완료 시각 미기록 항목은 별도로 안내한다.
 - 일일보고·개인/공개 주간보고·관리자 일일보고 UI와 API는 종료했다. 업무 목록은 최근 수정순이며 기존 보고서 사용횟수는 표시하지 않는다.
-- Git 계정과 저장소 연동 관리
+- GitLab 계정 관리와 업무별 프로젝트 연결, 커밋 조회를 종료했다. 기존 Git 즐겨찾기는 숨긴다.
 - 관리자 전용 운영 기능 제공
 
 ## 미들웨어

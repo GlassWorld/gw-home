@@ -41,7 +41,7 @@ function resetForm() {
   formState.title = props.credential?.title ?? ''
   formState.categoryUuids = props.credential?.categories.map((category) => category.categoryUuid) ?? []
   formState.loginId = props.credential?.loginId ?? ''
-  formState.password = props.credential?.password ?? ''
+  formState.password = ''
   formState.memo = props.credential?.memo ?? ''
   categorySearchKeyword.value = ''
 }
@@ -75,7 +75,7 @@ async function handleSave() {
     return
   }
 
-  if (!formState.title.trim() || !formState.password.trim()) {
+  if (!formState.title.trim() || ((!props.credential || formState.password) && !formState.password?.trim())) {
     showToast('필수 항목을 확인해주세요.', { variant: 'error' })
     return
   }
@@ -87,7 +87,7 @@ async function handleSave() {
       ...formState,
       categoryUuids: [...(formState.categoryUuids ?? [])],
       title: formState.title.trim(),
-      password: formState.password.trim()
+      password: formState.password || undefined
     }
 
     if (props.credential?.credentialUuid) {
@@ -111,6 +111,8 @@ watch(
     if (props.visible) {
       void loadCategoryList()
       resetForm()
+    } else {
+      formState.password = ''
     }
   },
   { immediate: true }
@@ -136,8 +138,14 @@ watch(
           <input v-model="formState.loginId" class="input-field" type="text" maxlength="200">
         </label>
         <label class="vault-modal__field">
-          <span>비밀번호 <strong class="vault-modal__required">*</strong></span>
-          <input v-model="formState.password" class="input-field" type="text">
+          <span>{{ credential ? '새 비밀번호' : '비밀번호' }} <strong v-if="!credential" class="vault-modal__required">*</strong></span>
+          <input
+            v-model="formState.password"
+            class="input-field"
+            type="password"
+            autocomplete="new-password"
+            :placeholder="credential ? '비워 두면 기존 비밀번호 유지' : ''"
+          >
         </label>
       </div>
       <label class="vault-modal__field vault-modal__field--category">

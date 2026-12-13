@@ -3,7 +3,6 @@ package com.gw.api.controller.work;
 import com.gw.api.dto.work.CreateWorkUnitRequest;
 import com.gw.api.dto.work.UpdateWorkUnitRequest;
 import com.gw.api.dto.work.UpdateWorkUnitUseRequest;
-import com.gw.api.dto.work.WorkUnitGitCommitResponse;
 import com.gw.api.dto.work.WorkUnitListRequest;
 import com.gw.api.dto.work.WorkUnitOptionResponse;
 import com.gw.api.dto.work.WorkUnitResponse;
@@ -12,7 +11,6 @@ import com.gw.share.common.exception.BusinessException;
 import com.gw.share.common.exception.ErrorCode;
 import com.gw.share.common.response.ApiResponse;
 import jakarta.validation.Valid;
-import java.time.LocalDate;
 import java.security.Principal;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -53,16 +51,6 @@ public class WorkUnitController {
     @GetMapping("/{uuid}")
     public ApiResponse<WorkUnitResponse> getWorkUnit(Principal principal, @PathVariable String uuid) {
         return ApiResponse.ok(workUnitService.getWorkUnit(getLoginId(principal), uuid));
-    }
-
-    // 로그인 사용자의 업무 Git 커밋 목록을 조회한다.
-    @GetMapping("/{uuid}/git-commits")
-    public ApiResponse<List<WorkUnitGitCommitResponse>> getWorkUnitGitCommits(
-            Principal principal,
-            @PathVariable String uuid,
-            @RequestParam LocalDate reportDate
-    ) {
-        return ApiResponse.ok(workUnitService.getWorkUnitGitCommits(getLoginId(principal), uuid, reportDate));
     }
 
     // 로그인 사용자가 업무를 생성한다.

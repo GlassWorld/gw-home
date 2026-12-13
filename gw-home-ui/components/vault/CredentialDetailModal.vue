@@ -14,10 +14,45 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const { removeCredential } = useVaultApi()
+const { removeCredential, fetchCredentialPassword, copyCredentialPassword } = useVaultApi()
 const { showToast } = useToast()
 const { confirm } = useDialog()
 const isDeleting = ref(false)
+
+const password = ref<string | null>(null)
+const isRevealing = ref(false)
+let revealVersion = 0
+let hideTimer: ReturnType<typeof setTimeout> | undefined
+
+function hidePassword() {
+  revealVersion++
+  password.value = null
+  isRevealing.value = false
+  clearTimeout(hideTimer)
+}
+
+watch(() => [props.visible, props.credential?.credentialUuid], hidePassword, { flush: 'sync' })
+onBeforeUnmount(hidePassword)
+
+async function togglePassword() {
+  if (password.value !== null) {
+    hidePassword()
+    return
+  }
+  if (!props.credential || isRevealing.value) return
+  const version = ++revealVersion
+  isRevealing.value = true
+  try {
+    const value = await fetchCredentialPassword(props.credential.credentialUuid)
+    if (version !== revealVersion) return
+    password.value = value
+    hideTimer = setTimeout(hidePassword, 15000)
+  } catch {
+    if (version === revealVersion) showToast('비밀번호를 확인하지 못했습니다.', { variant: 'error' })
+  } finally {
+    if (version === revealVersion) isRevealing.value = false
+  }
+}
 
 const parsedMemo = computed(() => {
   const rawMemo = props.credential?.memo?.trim()
@@ -55,10 +90,10 @@ async function copyPassword() {
   }
 
   try {
-    await navigator.clipboard.writeText(props.credential.password)
+    await copyCredentialPassword(props.credential.credentialUuid)
     showToast('비밀번호를 복사했습니다.', { variant: 'success' })
   } catch {
-    showToast('클립보드 복사에 실패했습니다.', { variant: 'error' })
+    showToast('비밀번호를 가져오거나 복사하지 못했습니다.', { variant: 'error' })
   }
 }
 
@@ -127,14 +162,17 @@ async function handleDelete() {
       </div>
       <div class="credential-detail__item">
         <dt>비밀번호</dt>
-        <dd class="credential-detail__password">{{ credential.password }}</dd>
+        <dd class="credential-detail__password">{{ password ?? '••••••••' }}</dd>
+        <CommonBaseButton size="small" variant="secondary" :disabled="isRevealing" @click="togglePassword">
+          {{ isRevealing ? '확인 중…' : password === null ? '15초간 보기' : '숨기기' }}
+        </CommonBaseButton>
       </div>
     </dl>
 
     <template #actions>
       <div class="credential-detail__actions">
         <CommonBaseButton variant="secondary" @click="copyPassword">
-          복사
+          비밀번호 복사
         </CommonBaseButton>
         <CommonBaseButton variant="secondary" @click="emit('edit', credential)">
           수정
@@ -217,6 +255,8 @@ async function handleDelete() {
 .credential-detail__password {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   word-break: break-all;
+  white-space: pre-wrap;
+  padding-bottom: 8px;
 }
 
 .credential-detail__memo:deep(p:first-child) {

@@ -15,7 +15,6 @@ public final class ProfilePolicy {
             "/notes",
             "/work/gantt",
             "/work/statistics",
-            "/work/git-accounts",
             "/vault",
             "/settings",
             "/security"

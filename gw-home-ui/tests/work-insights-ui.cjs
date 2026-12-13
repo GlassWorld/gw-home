@@ -42,7 +42,7 @@ function responseFor(url) {
       period_completed_count:state==='empty'?0:3, units:state==='empty'?[]:units,
       trend:Array.from({length:count},(_,index)=>({start_date:add(from,index),end_date:add(from,index),completed_count:state==='empty'?0:index===2?2:index===5?1:0})) };
   }
-  if (pathname === '/api/v1/work-units/' + unitId) return { ...options[0], description:'테스트용 업무', git_projects:[] };
+  if (pathname === '/api/v1/work-units/' + unitId) return { ...options[0], description:'테스트용 업무' };
   if (pathname === '/api/v1/work-units/' + unitId + '/todos') return { work_unit_uuid:unitId, summary:{status:'DONE',progress_rate:100,item_count:1,leaf_count:1,completed_leaf_count:1,delayed_count:0},todos:[
     {todo_uuid:todoId,title:longTitle,status:'DONE',progress_rate:100,start_date:'2026-10-25',due_date:'2026-10-28',leaf:true,completed:true,delayed:false,depth:0,sort_order:0,children:[],created_at:'2026-10-01T00:00Z',updated_at:'2026-10-25T00:00Z',completed_at:'2026-10-25T00:00Z'}
   ] };

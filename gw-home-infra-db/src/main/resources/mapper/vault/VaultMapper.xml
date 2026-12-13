@@ -4,6 +4,7 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.gw.infra.db.mapper.vault.VaultMapper">
 
+    <!-- 검색 목록에는 비밀번호를 포함하지 않는다. -->
     <select id="selectCredentialList" resultType="CrdVo">
         SELECT
             tb_vlt_crd_idx AS idx,
@@ -11,7 +12,6 @@
             mbr_acct_idx AS mbrAcctIdx,
             ttl,
             lgn_id AS lgnId,
-            pwd,
             memo,
             created_by AS createdBy,
             updated_by AS updatedBy,
@@ -47,6 +47,7 @@
         ORDER BY created_at DESC
     </select>
 
+    <!-- 등록 후 응답에 필요한 정보만 조회한다. -->
     <select id="selectCredentialByIdx" resultType="CrdVo">
         SELECT
             tb_vlt_crd_idx AS idx,
@@ -54,7 +55,6 @@
             mbr_acct_idx AS mbrAcctIdx,
             ttl,
             lgn_id AS lgnId,
-            pwd,
             memo,
             created_by AS createdBy,
             updated_by AS updatedBy,
@@ -66,6 +66,7 @@
           AND del_at IS NULL
     </select>
 
+    <!-- 소유자와 UUID로 일반 상세 정보를 조회한다. -->
     <select id="selectCredential" resultType="CrdVo">
         SELECT
             tb_vlt_crd_idx AS idx,
@@ -73,7 +74,6 @@
             mbr_acct_idx AS mbrAcctIdx,
             ttl,
             lgn_id AS lgnId,
-            pwd,
             memo,
             created_by AS createdBy,
             updated_by AS updatedBy,
@@ -86,38 +86,43 @@
           AND del_at IS NULL
     </select>
 
-    <insert id="insertCredential" parameterType="CrdVo" useGeneratedKeys="true" keyProperty="idx">
-        INSERT INTO tb_vlt_crd (
-            mbr_acct_idx,
-            ttl,
-            lgn_id,
-            pwd,
-            memo,
-            created_by
-        ) VALUES (
-            #{mbrAcctIdx},
-            #{ttl},
-            #{lgnId},
-            #{pwd},
-            #{memo},
-            #{createdBy}
-        )
+    <!-- 사용자가 복사·표시할 때만 소유 중인 한 행의 암호문을 읽는다. -->
+    <select id="selectCredentialPassword" resultType="string">
+        SELECT pwd FROM tb_vlt_crd
+        WHERE tb_vlt_crd_uuid = CAST(#{uuid} AS UUID)
+          AND mbr_acct_idx = #{mbrAcctIdx}
+          AND del_at IS NULL
+    </select>
+
+    <!-- 다른 키로 작성된 행이 있으면 잘못된 키로 신규 등록하지 않는다. -->
+    <insert id="insertCredential" parameterType="CrdVo" useGeneratedKeys="true"
+            keyProperty="idx" keyColumn="tb_vlt_crd_idx">
+        INSERT INTO tb_vlt_crd (tb_vlt_crd_uuid, mbr_acct_idx, ttl, lgn_id, pwd, pwd_kid, memo, created_by)
+        SELECT CAST(#{uuid} AS UUID), #{mbrAcctIdx}, #{ttl}, #{lgnId}, #{pwd}, #{pwdKid}, #{memo}, #{createdBy}
+        WHERE NOT EXISTS (SELECT 1 FROM tb_vlt_crd WHERE pwd_kid != #{pwdKid})
     </insert>
 
+    <!-- 비밀번호가 생략된 수정에서는 암호문을 덮어쓰지 않는다. -->
     <update id="updateCredential" parameterType="CrdVo">
         UPDATE tb_vlt_crd
         SET
             ttl = #{ttl},
             lgn_id = #{lgnId},
-            pwd = #{pwd},
+            <if test="pwd != null">
+                pwd = #{pwd},
+            </if>
             memo = #{memo},
             updated_by = #{updatedBy},
             updated_at = now()
         WHERE tb_vlt_crd_uuid = CAST(#{uuid} AS UUID)
           AND mbr_acct_idx = #{mbrAcctIdx}
           AND del_at IS NULL
+          <if test="pwd != null">
+              AND pwd_kid = #{pwdKid}
+          </if>
     </update>
 
+    <!-- 소유자 조건을 확인한 뒤 삭제 일시를 기록한다. -->
     <update id="deleteCredential">
         UPDATE tb_vlt_crd
         SET

@@ -9,7 +9,6 @@ export interface Credential {
   title: string
   categories: CredentialCategory[]
   loginId: string | null
-  password: string
   memo: string | null
   createdAt: string
 }
@@ -18,7 +17,7 @@ export interface SaveCredentialPayload {
   title: string
   categoryUuids?: string[]
   loginId?: string
-  password: string
+  password?: string
   memo?: string
 }
 

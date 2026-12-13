@@ -1,33 +1,11 @@
 import type { ApiResponse } from '~/types/api/common'
 import type {
   SaveWorkUnitPayload,
-  WorkGitProject,
   WorkUnit,
-  WorkUnitGitCommit,
   WorkUnitListParams,
   WorkUnitOption,
   WorkUnitStatus
 } from '../types/work.types'
-
-interface WorkGitProjectApi {
-  gitProjectUuid?: string
-  git_project_uuid?: string
-  gitAccountUuid?: string
-  git_account_uuid?: string
-  gitAccountLabel?: string
-  git_account_label?: string
-  provider?: string
-  projectName?: string
-  project_name?: string
-  repositoryUrl?: string
-  repository_url?: string
-  useYn?: 'Y' | 'N'
-  use_yn?: 'Y' | 'N'
-  createdAt?: string
-  created_at?: string
-  updatedAt?: string
-  updated_at?: string
-}
 
 interface WorkUnitApi {
   workUnitUuid?: string
@@ -46,8 +24,6 @@ interface WorkUnitApi {
   created_at?: string
   updatedAt?: string
   updated_at?: string
-  gitProjects?: WorkGitProjectApi[]
-  git_projects?: WorkGitProjectApi[]
 }
 
 interface WorkUnitOptionApi {
@@ -60,45 +36,12 @@ interface WorkUnitOptionApi {
   use_yn?: 'Y' | 'N'
 }
 
-interface WorkUnitGitCommitApi {
-  gitConnectionUuid?: string
-  git_connection_uuid?: string
-  provider?: string
-  repositoryUrl?: string
-  repository_url?: string
-  repositoryName?: string
-  repository_name?: string
-  commitSha?: string
-  commit_sha?: string
-  message?: string
-  authorName?: string
-  author_name?: string
-  authoredAt?: string
-  authored_at?: string
-  commitUrl?: string
-  commit_url?: string
-}
-
 function normalizeStatus(status: string | undefined): WorkUnitStatus {
   if (status === 'DONE' || status === 'ON_HOLD') {
     return status
   }
 
   return 'IN_PROGRESS'
-}
-
-function toGitProject(gitProject: WorkGitProjectApi): WorkGitProject {
-  return {
-    gitProjectUuid: gitProject.gitProjectUuid ?? gitProject.git_project_uuid ?? '',
-    gitAccountUuid: gitProject.gitAccountUuid ?? gitProject.git_account_uuid ?? '',
-    gitAccountLabel: gitProject.gitAccountLabel ?? gitProject.git_account_label ?? '',
-    provider: 'GITLAB',
-    projectName: gitProject.projectName ?? gitProject.project_name ?? '',
-    repositoryUrl: gitProject.repositoryUrl ?? gitProject.repository_url ?? '',
-    useYn: gitProject.useYn ?? gitProject.use_yn ?? 'Y',
-    createdAt: gitProject.createdAt ?? gitProject.created_at ?? '',
-    updatedAt: gitProject.updatedAt ?? gitProject.updated_at ?? ''
-  }
 }
 
 function toWorkUnit(workUnit: WorkUnitApi): WorkUnit {
@@ -112,8 +55,7 @@ function toWorkUnit(workUnit: WorkUnitApi): WorkUnit {
     useCount: Number(workUnit.useCount ?? workUnit.use_count ?? 0),
     lastUsedAt: workUnit.lastUsedAt ?? workUnit.last_used_at ?? null,
     createdAt: workUnit.createdAt ?? workUnit.created_at ?? '',
-    updatedAt: workUnit.updatedAt ?? workUnit.updated_at ?? '',
-    gitProjects: (workUnit.gitProjects ?? workUnit.git_projects ?? []).map(toGitProject)
+    updatedAt: workUnit.updatedAt ?? workUnit.updated_at ?? ''
   }
 }
 
@@ -127,27 +69,12 @@ function toOption(workUnit: WorkUnitOptionApi): WorkUnitOption {
   }
 }
 
-function toRequestBody(payload: SaveWorkUnitPayload): Record<string, string | string[]> {
+function toRequestBody(payload: SaveWorkUnitPayload): Record<string, string> {
   return {
     title: payload.title,
     category: payload.category ?? '',
     description: payload.description ?? '',
-    status: payload.status,
-    git_project_uuids: payload.gitProjectUuids
-  }
-}
-
-function toGitCommit(commit: WorkUnitGitCommitApi): WorkUnitGitCommit {
-  return {
-    gitConnectionUuid: commit.gitConnectionUuid ?? commit.git_connection_uuid ?? '',
-    provider: 'GITLAB',
-    repositoryUrl: commit.repositoryUrl ?? commit.repository_url ?? '',
-    repositoryName: commit.repositoryName ?? commit.repository_name ?? '',
-    commitSha: commit.commitSha ?? commit.commit_sha ?? '',
-    message: commit.message ?? '',
-    authorName: commit.authorName ?? commit.author_name ?? '',
-    authoredAt: commit.authoredAt ?? commit.authored_at ?? '',
-    commitUrl: commit.commitUrl ?? commit.commit_url ?? ''
+    status: payload.status
   }
 }
 
@@ -215,22 +142,12 @@ export function useWorkUnitApi() {
     return toWorkUnit(response.data)
   }
 
-  async function fetchWorkUnitGitCommits(workUnitUuid: string, reportDate: string): Promise<WorkUnitGitCommit[]> {
-    const response = await authorizedFetch<ApiResponse<WorkUnitGitCommitApi[]>>(`/api/v1/work-units/${workUnitUuid}/git-commits`, {
-      method: 'GET',
-      query: { reportDate }
-    })
-
-    return response.data.map(toGitCommit)
-  }
-
   return {
     fetchWorkUnitList,
     fetchWorkUnitOptions,
     fetchWorkUnit,
     createWorkUnit,
     updateWorkUnit,
-    updateWorkUnitUse,
-    fetchWorkUnitGitCommits
+    updateWorkUnitUse
   }
 }

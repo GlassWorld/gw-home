@@ -304,3 +304,9 @@ async function fetchBoardList(page = 1): Promise<PageResponse<BoardSummaryModel>
 - 목록의 `notes[]`와 단건 응답의 `summary`는 `uuid`, `title`, `preview`, `folder_uuid`, `work_unit_uuid`, `tags`, `pinned`, `starred`, `version`, `updated_at`, `trashed`를 담는다.
 - 저장·삭제·복원이 성공하면 응답의 새 `version`을 다음 요청에 사용한다. 409 충돌 시 기존 메모를 덮어쓰지 않고 편집본을 새 메모로 만들려면 POST 요청에 `version`을 0으로 보낸다.
 - 검색어는 최대 200자이며 대소문자를 구분하지 않는다. 폴더명은 최대 50자이며, 본인 폴더 중 대소문자만 다른 이름도 중복으로 처리한다.
+
+## 자격증명과 업무 연동 변경 (2026-12-13)
+
+- `/api/v1/vault/credentials` 목록·상세·등록·수정 응답에는 비밀번호, 암호문, 키 식별자가 없다. 등록 시 `password`는 필수다. 수정 시 생략 또는 null은 기존 값 유지이며 빈 문자열·공백만 있는 값은 거부한다.
+- `POST /api/v1/vault/credentials/{uuid}/password`에 본문 없이 인증을 포함한다. 소유 중인 활성 행에만 `data.password`와 `Cache-Control: no-store`를 반환한다. 타인·삭제 항목은 404다. 키가 없거나 인증에 실패한 암호문은 원문으로 취급하지 않는다.
+- 업무 등록·수정의 `git_project_uuids`, 응답의 `git_projects`와 `/api/v1/work-git/**`, `/api/v1/work-units/{uuid}/git-commits`는 종료했다. 업무와 할 일 계약은 그 외 동일하다.
