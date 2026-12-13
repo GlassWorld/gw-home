@@ -44,6 +44,7 @@ admin     admin features
 notice    notices
 work      work units, todos, reports, and notifications
 life      personal todos and daily checks
+note      private notes, folders, tags, work links, and trash
 vault     vault items and categories
 ```
 

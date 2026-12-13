@@ -286,3 +286,21 @@ async function fetchBoardList(page = 1): Promise<PageResponse<BoardSummaryModel>
 - 삭제는 본인 항목의 `del_at`을 기록해 모든 날짜의 목록·체크 조회와 집계에서 즉시 제외한다. 종료 항목도 삭제 가능하며 이미 삭제됐거나 타인 소유이면 NOT_FOUND다. 물리 데이터는 보존한다.
 - 종료 API는 기존 클라이언트 호환용이며 현재 화면에서는 사용하지 않는다. 종료 요청은 오늘을 마지막 유효 날짜로 기록한다. 반복 종료 재요청은 기존 종료일을 유지한다. 종료 항목의 제목 변경은 거부하지만 유효 기간의 과거 체크는 수정 가능하다.
 - 날짜별 체크는 일반 일상 할 일 및 업무 완료 집계와 독립적이다.
+
+## 개인 메모 API
+모든 요청은 로그인 사용자의 데이터만 다룬다. 프로필 빠른 메모 API는 독립적이다. 아래 표는 `ApiResponse.data`를 기준으로 설명한다. 목록은 메모별로 본문 앞 220자까지 `preview`에 담고, 전체 본문과 코드는 단건 조회에서 반환한다.
+
+| 요청 | 데이터 |
+|---|---|
+| GET /api/v1/notes | folders와 notes. 선택적인 keyword는 제목·본문·코드·태그·체크 항목·업무명·폴더명에서 검색한다. 휴지통은 trashed로 구분한다. |
+| GET /api/v1/notes/{uuid} | summary와 전체 body, 선택적 code, checks를 반환한다. |
+| POST /api/v1/notes/folders | name으로 폴더를 생성하고 uuid, name을 받는다. |
+| POST /api/v1/notes | version=0으로 생성하고 단건 응답을 받는다. |
+| PUT /api/v1/notes/{uuid} | 현재 version으로 저장한다. 다른 버전이나 삭제 상태면 409, 미소유 시 404다. |
+| PUT /api/v1/notes/{uuid}/trash | version, trashed로 이동 또는 복원하고 갱신된 요약을 받는다. |
+
+저장 요청은 title(빈 문자열 가능, 최대 200자), body(최대 10만 자), code(선택, 최대 10만 자), folder_uuid와 work_unit_uuid(선택), tags(최대 30개, 각 40자), checks(text 최대 500자와 done, 최대 200개), pinned, starred, version을 사용한다. 본문과 코드는 줄바꿈을 보존한다.
+
+- 목록의 `notes[]`와 단건 응답의 `summary`는 `uuid`, `title`, `preview`, `folder_uuid`, `work_unit_uuid`, `tags`, `pinned`, `starred`, `version`, `updated_at`, `trashed`를 담는다.
+- 저장·삭제·복원이 성공하면 응답의 새 `version`을 다음 요청에 사용한다. 409 충돌 시 기존 메모를 덮어쓰지 않고 편집본을 새 메모로 만들려면 POST 요청에 `version`을 0으로 보낸다.
+- 검색어는 최대 200자이며 대소문자를 구분하지 않는다. 폴더명은 최대 50자이며, 본인 폴더 중 대소문자만 다른 이름도 중복으로 처리한다.
