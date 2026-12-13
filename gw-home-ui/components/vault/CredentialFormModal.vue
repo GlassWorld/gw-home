@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import VaultTag from '~/features/vault/components/VaultTag.vue'
 import type { Credential, SaveCredentialPayload, VaultCategory } from '~/types/vault'
 
 const props = defineProps<{
@@ -18,7 +19,7 @@ const categoryList = ref<VaultCategory[]>([])
 const categorySearchKeyword = ref('')
 
 const filteredCategoryList = computed(() => {
-  const normalizedKeyword = categorySearchKeyword.value.trim().toLowerCase()
+  const normalizedKeyword = categorySearchKeyword.value.trim().replace(/^#+/, '').toLowerCase()
 
   if (!normalizedKeyword) {
     return categoryList.value
@@ -51,6 +52,7 @@ async function loadCategoryList() {
     categoryList.value = await fetchCategoryList()
   } catch {
     categoryList.value = []
+    showToast('태그 목록을 불러오지 못했습니다. 기존 선택은 유지됩니다.', { variant: 'error' })
   }
 }
 
@@ -148,32 +150,19 @@ watch(
           >
         </label>
       </div>
-      <label class="vault-modal__field vault-modal__field--category">
-        <span>카테고리</span>
+      <div class="vault-modal__field vault-modal__field--category">
+        <label for="vault-tag-search">태그 · {{ formState.categoryUuids?.length ?? 0 }}개 선택</label>
         <div class="vault-modal__category-picker">
-          <input
-            v-model="categorySearchKeyword"
-            class="input-field"
-            type="text"
-            placeholder="카테고리를 검색하세요"
-          >
+          <input id="vault-tag-search" v-model="categorySearchKeyword" class="input-field"
+            type="search" placeholder="태그 검색" autocomplete="off">
           <div class="vault-modal__category-list">
-            <button
-              v-for="category in filteredCategoryList"
-              :key="category.categoryUuid"
-              class="vault-modal__category-chip"
-              :class="{ 'vault-modal__category-chip--selected': isCategorySelected(category.categoryUuid) }"
-              type="button"
-              @click="toggleCategory(category.categoryUuid)"
-            >
-              {{ category.name }}
-            </button>
-            <p v-if="filteredCategoryList.length === 0" class="vault-modal__category-empty">
-              검색 결과가 없습니다.
-            </p>
+            <VaultTag v-for="category in filteredCategoryList" :key="category.categoryUuid"
+              :tag="category" :selected="isCategorySelected(category.categoryUuid)"
+              @click="toggleCategory(category.categoryUuid)" />
+            <p v-if="filteredCategoryList.length === 0" class="vault-modal__category-empty">표시할 태그가 없습니다.</p>
           </div>
         </div>
-      </label>
+      </div>
       <label class="vault-modal__field vault-modal__field--wide">
         <span>메모</span>
         <textarea v-model="formState.memo" class="vault-modal__textarea" rows="5"></textarea>
@@ -194,7 +183,7 @@ watch(
 <style scoped>
 .vault-modal__form {
   display: grid;
-  grid-template-columns: minmax(360px, 1fr) minmax(260px, 320px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
   gap: var(--section-gap);
   align-items: start;
 }
@@ -210,7 +199,7 @@ watch(
   gap: 8px;
 }
 
-.vault-modal__field span {
+.vault-modal__field > span, .vault-modal__field > label {
   color: var(--color-text-muted);
   font-weight: 600;
 }
@@ -223,7 +212,7 @@ watch(
 .vault-modal__category-picker {
   display: grid;
   gap: 10px;
-  height: 100%;
+  align-content: start;
 }
 
 .vault-modal__category-list {
@@ -231,6 +220,9 @@ watch(
   flex-wrap: wrap;
   gap: 8px;
   min-height: 48px;
+  max-height: 220px;
+  align-content: start;
+  overflow-y: auto;
   padding: 12px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-small);
@@ -240,22 +232,6 @@ watch(
 .vault-modal__field--category {
   min-height: 100%;
   min-width: 0;
-}
-
-.vault-modal__category-chip {
-  min-height: 34px;
-  padding: 0 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-primary-soft);
-  color: var(--color-text);
-  cursor: pointer;
-}
-
-.vault-modal__category-chip--selected {
-  border-color: var(--color-border-strong);
-  background: var(--color-primary-soft);
-  color: var(--color-accent);
 }
 
 .vault-modal__category-empty {
