@@ -16,10 +16,6 @@ interface WorkUnitApi {
   status?: string
   useYn?: 'Y' | 'N'
   use_yn?: 'Y' | 'N'
-  useCount?: number
-  use_count?: number
-  lastUsedAt?: string | null
-  last_used_at?: string | null
   createdAt?: string
   created_at?: string
   updatedAt?: string
@@ -52,8 +48,6 @@ function toWorkUnit(workUnit: WorkUnitApi): WorkUnit {
     category: workUnit.category ?? null,
     status: normalizeStatus(workUnit.status),
     useYn: workUnit.useYn ?? workUnit.use_yn ?? 'Y',
-    useCount: Number(workUnit.useCount ?? workUnit.use_count ?? 0),
-    lastUsedAt: workUnit.lastUsedAt ?? workUnit.last_used_at ?? null,
     createdAt: workUnit.createdAt ?? workUnit.created_at ?? '',
     updatedAt: workUnit.updatedAt ?? workUnit.updated_at ?? ''
   }

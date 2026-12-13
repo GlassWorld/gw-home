@@ -114,7 +114,7 @@ public WorkTodoTreeResponse createWorkTodo(String loginId, String workUnitUuid, 
 - 널 체크, 공백 정리, 날짜 순서 검증, 단순 타입 기본값 치환처럼 반복되는 로직은 `gw-home-share` 공통 유틸로 우선 모은다
 - 여러 서비스나 도메인에서 재사용 가능한 기술 유틸과 보안 컴포넌트는 `gw-home-share` 배치를 우선 검토한다
 - `gw-home-api/util`에는 API 조합 전용 책임만 남기고, `share` 의존만으로 성립하는 공통 기술 컴포넌트는 `share`로 이동하는 것을 기본 방향으로 본다
-- 현재 `OtpSecretEncryptor`, `OtpTotpUtil`, `WorkGitAccessTokenEncryptor`는 `gw-home-share`로 이동해 공통 컴포넌트로 관리한다
+- 현재 `OtpSecretEncryptor`와 `OtpTotpUtil`은 `gw-home-share`로 이동해 공통 컴포넌트로 관리한다
 - 서비스 내부 `toResponse`, `toSummaryResponse`, `toVo` 같은 변환 메서드는 점진적으로 `convert` 클래스로 옮긴다
 
 ## 에러와 정책 값 기준

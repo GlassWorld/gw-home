@@ -1,7 +1,7 @@
 -- 리뉴얼 2·4단계 기존 DB 적용용. 5단계는 추가 테이블 없이 이 스키마를 재사용한다.
 -- 대상: 현재 앱 설정의 home 스키마. 전체 파일을 실행하고 오류 시 ROLLBACK 후 원인을 확인한다.
 -- 원본: tb_wrk_todo_completion_migrate.sql (트랜잭션 제외), tb_wrk_ntf.sql.
--- 메일 발송 여부와 무관하게 필요하다. 보고서·Git 데이터, 과거 완료일은 변경하지 않는다.
+-- 메일 발송 여부와 무관하게 필요하다. 과거 완료일은 변경하지 않는다.
 BEGIN;
 SET LOCAL search_path TO home;
 SET LOCAL lock_timeout = '5s';
@@ -40,7 +40,7 @@ CREATE INDEX IF NOT EXISTS idx_wrk_todo_owner_schedule
 -- 2단계 원본 끝
 
 -- 4단계 원본 시작
--- 4단계 추가 스키마: 기존 업무·TODO·보고서 데이터를 변경하지 않는다.
+-- 업무 알림 설정, 예약, 발송 이력 테이블을 생성한다.
 CREATE TABLE IF NOT EXISTS tb_wrk_ntf_stg (
     wrk_ntf_stg_idx BIGSERIAL PRIMARY KEY,
     wrk_ntf_stg_uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),

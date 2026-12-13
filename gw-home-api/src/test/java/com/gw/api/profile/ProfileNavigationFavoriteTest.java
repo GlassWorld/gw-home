@@ -30,11 +30,10 @@ class ProfileNavigationFavoriteTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"USER", "ADMIN"})
-    void retiredFavoritesAreHiddenWithoutMutatingStoredData(String role) {
+    void unknownFavoritesAreHiddenWithoutMutatingStoredData(String role) {
         when(accounts.getAccountByLoginId("tester")).thenReturn(AcctVo.builder().idx(7L).role(role).build());
         when(mapper.selectNavigationFavoritesByAccountIdx(7L)).thenReturn("""
-                ["/work/git-accounts", "/work/daily-reports", "/work/todos", "/weekly-reports",
-                 "/work/weekly-reports", "/admin/daily-reports", "/dashboard", "/admin/accounts"]
+                ["/work/unknown", "/work/todos", "/unknown", "/admin/unknown", "/dashboard", "/admin/accounts"]
                 """);
         List<String> expected = role.equals("ADMIN")
                 ? List.of("/work/todos", "/dashboard", "/admin/accounts")
@@ -44,8 +43,8 @@ class ProfileNavigationFavoriteTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/weekly-reports", "/work/daily-reports", "/work/weekly-reports", "/admin/daily-reports", "/work/git-accounts"})
-    void retiredFavoritesCannotBeSavedAgain(String path) {
+    @ValueSource(strings = {"/unknown", "/work/unknown", "/admin/unknown"})
+    void unknownFavoritesCannotBeSavedAgain(String path) {
         when(accounts.getAccountByLoginId("tester")).thenReturn(AcctVo.builder().idx(7L).role("ADMIN").build());
         when(mapper.selectProfileByAccountIdx(7L)).thenReturn(PrflVo.builder().idx(9L).build());
         BusinessException failure = assertThrows(BusinessException.class,

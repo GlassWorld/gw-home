@@ -1,6 +1,5 @@
 -- 읽기 전용: 적용 전·후 모두 실행할 수 있다. 어떤 테이블이나 데이터도 변경하지 않는다.
 -- required = true 중 ok = false가 있으면 리뉴얼 DB 준비가 완료되지 않은 것이다.
--- required = false는 보고서·Git 보존 현황이다. 적용 전후를 비교하며, 누락만으로 새로 만들지 않는다.
 WITH expected_tables(name, required) AS (
     VALUES
         ('tb_mbr_acct', true),
@@ -8,14 +7,7 @@ WITH expected_tables(name, required) AS (
         ('tb_wrk_todo', true),
         ('tb_wrk_ntf_stg', true),
         ('tb_wrk_todo_rmd', true),
-        ('tb_wrk_ntf_dlvr', true),
-        ('tb_wrk_dly_rpt', false),
-        ('tb_wrk_dly_rpt_wrk_unit', false),
-        ('tb_wrk_wkl_rpt', false),
-        ('tb_wrk_git_acct', false),
-        ('tb_wrk_git_prj', false),
-        ('tb_wrk_unit_git_cfg', false),
-        ('tb_wrk_unit_git_prj', false)
+        ('tb_wrk_ntf_dlvr', true)
 ), expected_columns(table_name, column_name, data_type) AS (
     VALUES
         ('tb_wrk_todo', 'cmpl_at', 'timestamp with time zone'),

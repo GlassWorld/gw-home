@@ -2,7 +2,6 @@ package com.gw.api.convert.work;
 
 import com.gw.api.dto.work.WorkUnitOptionResponse;
 import com.gw.api.dto.work.WorkUnitResponse;
-import com.gw.share.util.ConvertUtil;
 import com.gw.share.vo.work.WorkUnitVo;
 
 public final class WorkUnitConvert {
@@ -19,8 +18,6 @@ public final class WorkUnitConvert {
                 workUnit.getCtgr(),
                 workUnit.getSts(),
                 workUnit.getUseYn(),
-                ConvertUtil.toInteger(workUnit.getUseCnt(), 0),
-                workUnit.getLastUsedAt(),
                 workUnit.getCreatedAt(),
                 workUnit.getUpdatedAt()
         );

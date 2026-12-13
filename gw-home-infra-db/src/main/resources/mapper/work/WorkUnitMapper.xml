@@ -13,8 +13,6 @@
         ctgr,
         sts,
         use_yn,
-        use_cnt,
-        last_used_at,
         created_by,
         updated_by,
         created_at,

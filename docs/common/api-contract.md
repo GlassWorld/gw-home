@@ -203,7 +203,7 @@ async function fetchBoardList(page = 1): Promise<PageResponse<BoardSummaryModel>
 - summary는 기존 내 할 일 요약과 같은 total_count/today_count/upcoming_count/overdue_count/completed_count/unscheduled_count/unknown_completion_count/progress_rate/as_of_date/time_zone 구조다.
 - 통계의 기간은 `cmpl_at` 완료 추이에만 적용한다. 현재 현황 분모는 업무·활성 필터의 전체 최하위 TODO이며 일정 날짜로 제한하지 않는다. 목록과 비교할 때 같은 업무·활성·시간대와 일정 기간 미지정 조건을 사용한다.
 - trend: start_date/end_date/completed_count 배열, 빈 구간은 0. 경계는 현지 첫날 00:00 이상·종료 다음날 00:00 미만이며 DST를 반영한다. 첫/마지막 주·월은 선택 기간 안에서만 집계한다.
-- 완료일 미상은 현재 완료율에만 포함한다. 완료 취소·삭제·부모 전환은 기존 실적에서 빠지고 재완료는 새 날짜로 집계한다. 수정 시각이나 보고서 데이터로 과거 완료를 복원하지 않는다.
+- 완료일 미상은 현재 완료율에만 포함한다. 완료 취소·삭제·부모 전환은 기존 실적에서 빠지고 재완료는 새 날짜로 집계한다. 수정 시각으로 과거 완료를 복원하지 않는다.
 
 ## 내 할 일 메일 API (4단계)
 
@@ -305,8 +305,7 @@ async function fetchBoardList(page = 1): Promise<PageResponse<BoardSummaryModel>
 - 저장·삭제·복원이 성공하면 응답의 새 `version`을 다음 요청에 사용한다. 409 충돌 시 기존 메모를 덮어쓰지 않고 편집본을 새 메모로 만들려면 POST 요청에 `version`을 0으로 보낸다.
 - 검색어는 최대 200자이며 대소문자를 구분하지 않는다. 폴더명은 최대 50자이며, 본인 폴더 중 대소문자만 다른 이름도 중복으로 처리한다.
 
-## 자격증명과 업무 연동 변경 (2026-12-13)
+## 자격증명 비밀번호 조회와 저장 (2026-12-13)
 
 - `/api/v1/vault/credentials` 목록·상세·등록·수정 응답에는 비밀번호, 암호문, 키 식별자가 없다. 등록 시 `password`는 필수다. 수정 시 생략 또는 null은 기존 값 유지이며 빈 문자열·공백만 있는 값은 거부한다.
 - `POST /api/v1/vault/credentials/{uuid}/password`에 본문 없이 인증을 포함한다. 소유 중인 활성 행에만 `data.password`와 `Cache-Control: no-store`를 반환한다. 타인·삭제 항목은 404다. 키가 없거나 인증에 실패한 암호문은 원문으로 취급하지 않는다.
-- 업무 등록·수정의 `git_project_uuids`, 응답의 `git_projects`와 `/api/v1/work-git/**`, `/api/v1/work-units/{uuid}/git-commits`는 종료했다. 업무와 할 일 계약은 그 외 동일하다.
