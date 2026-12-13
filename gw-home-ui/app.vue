@@ -4,21 +4,24 @@ const navigationFavoriteStore = useNavigationFavoriteStore()
 const route = useRoute()
 const { fetchNavigationFavorites } = useNavigationFavoriteApi()
 const isNavigationVisible = ref(false)
+const pageFullscreen = useState<boolean>('page-fullscreen', () => false)
 const isPublicShareRoute = computed(() => route.path.startsWith('/share/'))
 
 const shouldShowHeader = computed(() => {
-  return authStore.isAuthenticated && route.path !== '/login' && !isPublicShareRoute.value
+  return !pageFullscreen.value && authStore.isAuthenticated && route.path !== '/login' && !isPublicShareRoute.value
 })
 
 const shouldShowFooter = computed(() => {
-  return route.path !== '/login' && !isPublicShareRoute.value
+  return !pageFullscreen.value && route.path !== '/login' && !isPublicShareRoute.value
 })
 
 watch(
   () => route.path,
   () => {
     isNavigationVisible.value = false
-  }
+    pageFullscreen.value = route.meta.fullscreen === true
+  },
+  { immediate: true }
 )
 
 // 서버 렌더링과 첫 화면의 메뉴 상태를 일치시키고 계정 변경 후 늦은 응답을 버린다.

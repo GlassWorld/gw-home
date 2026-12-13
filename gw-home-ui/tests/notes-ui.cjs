@@ -92,11 +92,33 @@ const service = http.createServer(async (req, res) => {
     const body = page.getByLabel('메모 본문')
     const saved = () => page.getByText('✓ 저장됨').waitFor()
     const row = page.locator('.note-list .row')
+    const screenToggle = page.locator('.screen-toggle')
+    async function checkFullscreen() {
+      await page.locator('.notes-fullscreen .workspace').waitFor()
+      // 모바일 메뉴는 닫힘 애니메이션이 끝난 후 DOM에서 제거된다.
+      await page.locator('.app-sidebar, .app-header, .app-footer').first().waitFor({ state: 'detached' })
+      assert(await page.evaluate(() => {
+        const frame = document.querySelector('.workspace').getBoundingClientRect()
+        const toggle = document.querySelector('.screen-toggle').getBoundingClientRect()
+        const overlaps = Array.from(document.querySelectorAll('.note-bar button, .note-bar select, .note-bar strong')).some(el => {
+          const rect = el.getBoundingClientRect()
+          return rect.width && rect.left < toggle.right && rect.right > toggle.left && rect.bottom > toggle.top && rect.top < toggle.bottom
+        })
+        return !overlaps && Math.abs(frame.width - innerWidth) < 2 && Math.abs(frame.height - innerHeight) < 2
+      }), '전체 화면 크기 또는 버튼 배치 오류')
+    }
     await page.goto(start + '/notes')
     await body.waitFor()
-    for (const [width, height] of [[1440,900],[1280,800],[768,1024],[360,800],[390,844],[820,430]]) {
+    for (const [width, height] of [[1440,900],[1280,800],[768,1024],[320,700],[360,800],[390,844],[820,430]]) {
       await page.setViewportSize({ width, height })
-      if (width < 680) await row.first().click()
+      await checkFullscreen()
+      if (width < 680) {
+        await screenToggle.click()
+        await page.locator('.app-header').waitFor()
+        await screenToggle.click()
+        await row.first().click()
+        await checkFullscreen()
+      }
       await body.waitFor()
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       if (process.env.NOTES_SHOTS) await page.screenshot({ path: path.join(process.env.NOTES_SHOTS, 'notes-' + width + '.png') })
@@ -119,6 +141,11 @@ const service = http.createServer(async (req, res) => {
     const before = writes
     await body.fill('수정 1')
     await page.getByText('저장 중…').waitFor()
+    await screenToggle.click()
+    await page.locator('.app-sidebar').waitFor()
+    assert.equal(await body.inputValue(), '수정 1')
+    await screenToggle.click()
+    await checkFullscreen()
     await body.fill('수정 2')
     await saved()
     assert.equal(writes, before + 2)
@@ -182,9 +209,25 @@ const service = http.createServer(async (req, res) => {
     failRead = true
     await page.reload()
     await page.getByText('메모를 불러오지 못했습니다.').waitFor()
+    await screenToggle.click()
+    await page.locator('.app-header').waitFor()
+    await screenToggle.click()
     failRead = false
     await page.getByRole('button', { name: '다시 시도' }).click()
     await body.waitFor()
+    await screenToggle.click()
+    await page.locator('.app-sidebar a[href="/dashboard"]').click()
+    await page.waitForURL(start + '/dashboard')
+    await page.locator('.app-header').waitFor()
+    await page.locator('.app-sidebar a[href="/notes"]').click()
+    await body.waitFor()
+    await checkFullscreen()
+    await page.goBack()
+    await page.waitForURL(start + '/dashboard')
+    await page.locator('.app-header').waitFor()
+    await page.locator('.app-sidebar').waitFor()
+    await page.locator('.notes-fullscreen').waitFor({ state: 'detached' })
+    console.log('PASS full screen, menu, save in progress, error state and route return')
     assert.deepEqual(errors, [])
     console.log('PASS failed save, retry, conflict, trash, restore, reload')
   } finally {

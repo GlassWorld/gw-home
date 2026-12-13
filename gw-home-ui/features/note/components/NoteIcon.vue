@@ -17,6 +17,8 @@ const paths = {
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6',
   close: 'm5 5 14 14M5 19 19 5',
   panel: 'M3 4h18v16H3Zm6 0v16',
+  maximize: 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
+  minimize: 'M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5',
   enter: 'M20 5v9H4m5-5-5 5 5 5',
   more: 'M5 12a.7.7 0 1 0 0 .1M12 12a.7.7 0 1 0 0 .1M19 12a.7.7 0 1 0 0 .1'
 }
