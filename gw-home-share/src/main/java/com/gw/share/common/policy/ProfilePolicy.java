@@ -12,6 +12,7 @@ public final class ProfilePolicy {
             "/work",
             "/work/todos",
             "/life/todos",
+            "/notes",
             "/work/gantt",
             "/work/statistics",
             "/work/git-accounts",

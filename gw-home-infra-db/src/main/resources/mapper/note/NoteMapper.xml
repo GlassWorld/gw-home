@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.gw.infra.db.mapper.note.NoteMapper">
+    <!-- 소유자의 폴더 목록을 생성 순으로 조회한다. -->
+    <select id="selectFolders" resultType="NoteFolderVo">
+        SELECT note_fldr_uuid AS uuid, nm FROM tb_note_fldr
+        WHERE mbr_acct_idx = #{owner} AND del_at IS NULL ORDER BY note_fldr_idx
+    </select>
+
+    <!-- 본인 폴더만 메모에 지정할 수 있다. -->
+    <select id="selectFolderId" resultType="long">
+        SELECT note_fldr_idx FROM tb_note_fldr
+        WHERE mbr_acct_idx = #{owner} AND note_fldr_uuid = CAST(#{uuid} AS UUID) AND del_at IS NULL
+    </select>
+
+    <!-- 같은 폴더의 동시 생성은 한 건만 저장한다. -->
+    <insert id="insertFolder">
+        INSERT INTO tb_note_fldr (note_fldr_uuid, mbr_acct_idx, nm, created_by)
+        VALUES (CAST(#{uuid} AS UUID), #{mbrAcctIdx}, #{nm}, #{createdBy})
+        ON CONFLICT DO NOTHING
+    </insert>
+
+    <!-- 메모 목록과 상세의 공통 메타데이터를 가져온다. -->
+    <sql id="metadata">
+        n.note_uuid AS uuid, n.ttl, n.tags::text AS tags, n.pinned, n.starred, n.rev,
+        n.updated_at, n.del_at, f.note_fldr_uuid AS folder_uuid, w.work_unit_uuid
+    </sql>
+    <!-- 삭제된 업무의 연결 정보는 노출하지 않고 개인 메모는 보존한다. -->
+    <sql id="ownedNotes">
+        FROM tb_note n
+        LEFT JOIN tb_note_fldr f ON f.note_fldr_idx = n.note_fldr_idx
+            AND f.mbr_acct_idx = n.mbr_acct_idx AND f.del_at IS NULL
+        LEFT JOIN tb_work_unit w ON w.work_unit_idx = n.work_unit_idx
+            AND w.mbr_acct_idx = n.mbr_acct_idx AND w.del_at IS NULL
+        WHERE n.mbr_acct_idx = #{owner}
+    </sql>
+
+    <!-- 목록은 짧은 미리보기만 반환하며 검색어를 패턴이 아닌 일반 문자열로 비교한다. -->
+    <select id="selectNotes" resultType="NoteJvo">
+        SELECT <include refid="metadata"/>, left(n.body, 220) AS body
+        <include refid="ownedNotes"/>
+        <if test="keyword != null and keyword != ''">
+            AND strpos(lower(concat_ws(chr(10), n.ttl, n.body, n.code, w.ttl, f.nm,
+                (SELECT string_agg(tag, chr(10)) FROM jsonb_array_elements_text(n.tags) AS t(tag)),
+                (SELECT string_agg(item->>'text', chr(10)) FROM jsonb_array_elements(n.chks) AS c(item))
+            )), lower(#{keyword})) > 0
+        </if>
+        ORDER BY n.pinned DESC, n.updated_at DESC, n.note_idx DESC
+    </select>
+
+    <!-- 휴지통을 포함한 본인 메모 한 건만 전문으로 읽는다. -->
+    <select id="selectNote" resultType="NoteJvo">
+        SELECT <include refid="metadata"/>, n.body, n.code, n.chks::text AS chks
+        <include refid="ownedNotes"/> AND n.note_uuid = CAST(#{uuid} AS UUID)
+    </select>
+
+    <!-- 소유자와 연결 대상을 검증한 새 메모를 생성한다. -->
+    <insert id="insertNote">
+        INSERT INTO tb_note (note_uuid, mbr_acct_idx, note_fldr_idx, work_unit_idx, ttl, body, code,
+                             tags, chks, pinned, starred, created_by)
+        VALUES (CAST(#{uuid} AS UUID), #{mbrAcctIdx}, #{noteFldrIdx}, #{workUnitIdx}, #{ttl}, #{body}, #{code},
+                CAST(#{tags} AS JSONB), CAST(#{chks} AS JSONB), #{pinned}, #{starred}, #{createdBy})
+    </insert>
+
+    <!-- 이전 화면의 자동 저장이 다른 기기의 수정이나 삭제를 덮어쓰지 않게 한다. -->
+    <update id="updateNote">
+        UPDATE tb_note SET note_fldr_idx = #{noteFldrIdx}, work_unit_idx = #{workUnitIdx},
+            ttl = #{ttl}, body = #{body}, code = #{code}, tags = CAST(#{tags} AS JSONB),
+            chks = CAST(#{chks} AS JSONB), pinned = #{pinned}, starred = #{starred},
+            updated_at = now(), updated_by = #{updatedBy}, rev = rev + 1
+        WHERE note_uuid = CAST(#{uuid} AS UUID) AND mbr_acct_idx = #{mbrAcctIdx}
+          AND rev = #{rev} AND del_at IS NULL
+    </update>
+
+    <!-- 버전과 현재 삭제 상태가 맞는 본인 메모만 이동·복원한다. -->
+    <update id="updateTrash">
+        UPDATE tb_note SET del_at = CASE WHEN #{trashed} THEN now() ELSE NULL END,
+            updated_at = now(), updated_by = #{login}, rev = rev + 1
+        WHERE note_uuid = CAST(#{uuid} AS UUID) AND mbr_acct_idx = #{owner}
+          AND rev = #{version} AND (del_at IS NULL) = #{trashed}
+    </update>
+</mapper>

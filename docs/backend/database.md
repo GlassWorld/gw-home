@@ -206,3 +206,8 @@ node gw-home-api/src/test/resources/work/renewal-schema.cjs gw-home-api/build/ve
 - 날짜는 DATE, 감사 시각은 TIMESTAMPTZ다. 소유자는 인증 계정으로 결정하고 기록 변경·종료는 계정 행 잠금으로 직렬화한다.
 - 기준 DDL: `gw-home-infra-db/src/main/resources/sql/ddl/life/tb_lf_daily.sql`. 기존 home DB에는 `life-daily-migrate.sql` 전체를 실행한 후 API·UI를 배포한다. 계정 테이블이 선행되어야 한다.
 - 운영 DB에는 아직 적용하지 않았다. 서버 재시작만으로 테이블이 생성되지 않는다. `docs/all-ddl.sql`은 빈 스키마용 참고 스냅샷이다.
+
+## 개인 메모
+- 기존 PostgreSQL 15 이상 DB에는 [tb_note.sql](../../gw-home-infra-db/src/main/resources/sql/ddl/note/tb_note.sql) 전체를 API 배포 전에 실행한다. home 스키마의 회원 계정과 업무 테이블, 업무와 소유자의 복합 유일 인덱스가 필요하다.
+- 새 스키마 정의는 [all-ddl.sql](../all-ddl.sql)에도 반영했다. 프로필 빠른 메모는 복사하거나 변경하지 않는다.
+- 복구 시 이전 UI와 API를 먼저 복원한다. 데이터가 없는 경우만 [rollback.sql](../../gw-home-infra-db/src/main/resources/sql/ddl/note/rollback.sql)로 두 신규 테이블을 제거할 수 있다.
