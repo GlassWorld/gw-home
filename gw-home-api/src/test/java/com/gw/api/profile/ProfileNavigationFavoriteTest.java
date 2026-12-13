@@ -30,21 +30,21 @@ class ProfileNavigationFavoriteTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"USER", "ADMIN"})
-    void oldReportFavoritesAreHiddenWithoutMutatingStoredData(String role) {
+    void retiredFavoritesAreHiddenWithoutMutatingStoredData(String role) {
         when(accounts.getAccountByLoginId("tester")).thenReturn(AcctVo.builder().idx(7L).role(role).build());
         when(mapper.selectNavigationFavoritesByAccountIdx(7L)).thenReturn("""
                 ["/work/git-accounts", "/work/daily-reports", "/work/todos", "/weekly-reports",
                  "/work/weekly-reports", "/admin/daily-reports", "/dashboard", "/admin/accounts"]
                 """);
         List<String> expected = role.equals("ADMIN")
-                ? List.of("/work/git-accounts", "/work/todos", "/dashboard", "/admin/accounts")
-                : List.of("/work/git-accounts", "/work/todos", "/dashboard");
+                ? List.of("/work/todos", "/dashboard", "/admin/accounts")
+                : List.of("/work/todos", "/dashboard");
         assertEquals(expected, service.getNavigationFavorites("tester").favoriteMenus());
         verify(mapper, never()).updateNavigationFavorites(anyLong(), anyString(), anyString());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/weekly-reports", "/work/daily-reports", "/work/weekly-reports", "/admin/daily-reports"})
+    @ValueSource(strings = {"/weekly-reports", "/work/daily-reports", "/work/weekly-reports", "/admin/daily-reports", "/work/git-accounts"})
     void retiredFavoritesCannotBeSavedAgain(String path) {
         when(accounts.getAccountByLoginId("tester")).thenReturn(AcctVo.builder().idx(7L).role("ADMIN").build());
         when(mapper.selectProfileByAccountIdx(7L)).thenReturn(PrflVo.builder().idx(9L).build());
@@ -58,8 +58,8 @@ class ProfileNavigationFavoriteTest {
     void remainingFavoritesCanBeSavedInSelectedOrder() {
         when(accounts.getAccountByLoginId("tester")).thenReturn(AcctVo.builder().idx(7L).role("USER").build());
         when(mapper.selectProfileByAccountIdx(7L)).thenReturn(PrflVo.builder().idx(9L).build());
-        List<String> paths = List.of("/work/git-accounts", "/work/todos", "/notices");
+        List<String> paths = List.of("/vault", "/work/todos", "/notices");
         assertEquals(paths, service.saveNavigationFavorites("tester", new SaveNavigationFavoriteRequest(paths)).favoriteMenus());
-        verify(mapper).updateNavigationFavorites(7L, "[\"/work/git-accounts\",\"/work/todos\",\"/notices\"]", "tester");
+        verify(mapper).updateNavigationFavorites(7L, "[\"/vault\",\"/work/todos\",\"/notices\"]", "tester");
     }
 }

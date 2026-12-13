@@ -1,11 +1,9 @@
 import type {
   SaveWorkUnitPayload,
-  WorkGitProject,
   WorkUnit,
   WorkUnitOption,
   WorkUnitStatus
 } from '../types/work.types'
-import { useWorkGitApi } from '../api/work-git.api'
 import { useWorkUnitApi } from '../api/work-unit.api'
 import { applySelectableValueFromOptions } from '~/utils/selectable'
 
@@ -18,13 +16,11 @@ interface WorkUnitFilterState {
 
 export function useWorkUnitManagement() {
   const { fetchWorkUnitList, fetchWorkUnitOptions, createWorkUnit, updateWorkUnit, updateWorkUnitUse } = useWorkUnitApi()
-  const { fetchGitProjectOptions } = useWorkGitApi()
   const { showToast } = useToast()
   const { confirm } = useDialog()
 
   const workUnitList = ref<WorkUnit[]>([])
   const workUnitOptions = ref<WorkUnitOption[]>([])
-  const availableGitProjects = ref<WorkGitProject[]>([])
   const editingWorkUnitUuid = ref('')
   const isLoading = ref(false)
   const isSubmitting = ref(false)
@@ -41,8 +37,7 @@ export function useWorkUnitManagement() {
     title: '',
     category: '',
     description: '',
-    status: 'IN_PROGRESS',
-    gitProjectUuids: []
+    status: 'IN_PROGRESS'
   })
 
   const statusLabelMap: Record<WorkUnitStatus, string> = {
@@ -92,8 +87,7 @@ export function useWorkUnitManagement() {
       title: '',
       category: '',
       description: '',
-      status: 'IN_PROGRESS',
-      gitProjectUuids: []
+      status: 'IN_PROGRESS'
     }
   }
 
@@ -109,8 +103,7 @@ export function useWorkUnitManagement() {
       title: workUnit.title,
       category: workUnit.category ?? '',
       description: workUnit.description ?? '',
-      status: workUnit.status,
-      gitProjectUuids: workUnit.gitProjects.map((gitProject) => gitProject.gitProjectUuid)
+      status: workUnit.status
     }
   }
 
@@ -144,18 +137,8 @@ export function useWorkUnitManagement() {
     }
   }
 
-  async function loadGitProjectOptions() {
-    try {
-      availableGitProjects.value = await fetchGitProjectOptions()
-    } catch (error) {
-      const fetchError = error as { data?: { message?: string } }
-      availableGitProjects.value = []
-      showToast(fetchError.data?.message ?? 'Git 프로젝트 목록을 불러오지 못했습니다.', { variant: 'error' })
-    }
-  }
-
   async function reloadAll() {
-    await Promise.all([loadWorkUnitList(), loadWorkUnitOptions(), loadGitProjectOptions()])
+    await Promise.all([loadWorkUnitList(), loadWorkUnitOptions()])
   }
 
   async function handleSubmit() {
@@ -174,8 +157,7 @@ export function useWorkUnitManagement() {
       title: formState.value.title.trim(),
       category: formState.value.category?.trim() || '',
       description: formState.value.description?.trim() || '',
-      status: formState.value.status,
-      gitProjectUuids: [...new Set(formState.value.gitProjectUuids)]
+      status: formState.value.status
     }
 
     try {
@@ -261,7 +243,6 @@ export function useWorkUnitManagement() {
   })
 
   return {
-    availableGitProjects,
     categoryFilterOptions,
     editingWorkUnitUuid,
     filters,

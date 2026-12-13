@@ -29,7 +29,6 @@ public final class VaultConvert {
                 credential.getTtl(),
                 categories,
                 credential.getLgnId(),
-                credential.getPwd(),
                 credential.getMemo(),
                 credential.getCreatedAt()
         );

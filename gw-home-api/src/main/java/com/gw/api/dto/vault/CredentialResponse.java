@@ -8,7 +8,6 @@ public record CredentialResponse(
         String title,
         List<CredentialCategoryResponse> categories,
         String loginId,
-        String password,
         String memo,
         OffsetDateTime createdAt
 ) {

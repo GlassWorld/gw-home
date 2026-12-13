@@ -19,7 +19,6 @@ export const personalNavigationItems: NavigationMenuItem[] = [
   { key: 'notes', to: '/notes', label: '메모', adminOnly: false, favoriteEnabled: true },
   { key: 'work-gantt', to: '/work/gantt', label: '업무 간트차트', adminOnly: false, favoriteEnabled: true },
   { key: 'work-statistics', to: '/work/statistics', label: '업무 완료 통계', adminOnly: false, favoriteEnabled: true },
-  { key: 'work-git-accounts', to: '/work/git-accounts', label: '깃 계정관리', adminOnly: false, favoriteEnabled: true },
   { key: 'vault', to: '/vault', label: '자격증명관리', adminOnly: false, favoriteEnabled: true },
   { key: 'settings', to: '/settings', label: '계정설정', adminOnly: false, favoriteEnabled: true },
   { key: 'security', to: '/security', label: '보안설정', adminOnly: false, favoriteEnabled: true }

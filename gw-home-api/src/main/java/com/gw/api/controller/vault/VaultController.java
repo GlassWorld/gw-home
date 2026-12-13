@@ -11,8 +11,11 @@ import com.gw.share.common.response.ApiResponse;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import java.util.ArrayList;
+import java.util.Map;
 import java.util.List;
 import java.util.regex.Pattern;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -78,6 +81,16 @@ public class VaultController {
     @GetMapping("/credentials/{uuid}")
     public ApiResponse<CredentialResponse> getCredential(Principal principal, @PathVariable String uuid) {
         return ApiResponse.ok(vaultService.getCredential(uuid, getLoginId(principal)));
+    }
+
+    // 본인의 비밀번호 한 건을 캐시하지 않는 응답으로 반환한다.
+    @PostMapping("/credentials/{uuid}/password")
+    public ResponseEntity<ApiResponse<Map<String, String>>> revealPassword(
+            Principal principal, @PathVariable String uuid
+    ) {
+        String password = vaultService.revealPassword(uuid, getLoginId(principal));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(ApiResponse.ok(Map.of("password", password)));
     }
 
     // 로그인 사용자가 자격증명을 생성한다.

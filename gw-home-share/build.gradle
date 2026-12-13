@@ -6,4 +6,7 @@ dependencies {
     api libs.spring.boot.starter.web
     api libs.spring.security.crypto
     api libs.java.otp
+    implementation libs.jjwt.api
+    runtimeOnly libs.jjwt.impl
+    runtimeOnly libs.jjwt.jackson
 }

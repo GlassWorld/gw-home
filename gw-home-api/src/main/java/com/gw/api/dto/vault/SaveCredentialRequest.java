@@ -16,8 +16,11 @@ public record SaveCredentialRequest(
         @JsonAlias("loginId")
         @Size(max = 200, message = "loginId는 200자 이하여야 합니다.")
         String loginId,
-        @NotBlank(message = "password는 필수입니다.")
         String password,
         String memo
 ) {
+    @Override
+    public String toString() {
+        return "SaveCredentialRequest[보호됨]";
+    }
 }

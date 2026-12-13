@@ -30,7 +30,6 @@ export function useVaultApi() {
       title: credential.title ?? '',
       categories,
       loginId: credential.loginId ?? credential.login_id ?? null,
-      password: credential.password ?? '',
       memo: credential.memo ?? null,
       createdAt: credential.createdAt ?? credential.created_at ?? ''
     }
@@ -63,6 +62,27 @@ export function useVaultApi() {
     return toCredential(response.data)
   }
 
+  // 복사·표시 요청 한 번에 자격증명 한 건만 복호화한다.
+  async function fetchCredentialPassword(credentialUuid: string): Promise<string> {
+    const response = await authorizedFetch<ApiResponse<{ password: string }>>(
+      `/api/v1/vault/credentials/${credentialUuid}/password`,
+      { method: 'POST' }
+    )
+    if (typeof response.data?.password !== 'string') {
+      throw new Error('비밀번호를 확인할 수 없습니다.')
+    }
+    return response.data.password
+  }
+
+  async function copyCredentialPassword(credentialUuid: string) {
+    if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+      const content = fetchCredentialPassword(credentialUuid).then(value => new Blob([value], { type: 'text/plain' }))
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': content })])
+      return
+    }
+    await navigator.clipboard.writeText(await fetchCredentialPassword(credentialUuid))
+  }
+
   async function createCredential(payload: SaveCredentialPayload): Promise<Credential> {
     const response = await authorizedFetch<ApiResponse<Credential>>('/api/v1/vault/credentials', {
       method: 'POST',
@@ -90,6 +110,8 @@ export function useVaultApi() {
   return {
     fetchCredentialList,
     fetchCredential,
+    fetchCredentialPassword,
+    copyCredentialPassword,
     createCredential,
     updateCredential,
     removeCredential

@@ -8,9 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.gw.api.dto.work.WorkUnitListRequest;
 import com.gw.api.service.account.AccountLookupService;
-import com.gw.api.service.work.WorkGitCommitClient;
 import com.gw.api.service.work.WorkUnitService;
-import com.gw.infra.db.mapper.work.WorkGitMapper;
 import com.gw.infra.db.mapper.work.WorkUnitMapper;
 import com.gw.share.vo.account.AcctVo;
 import com.gw.share.vo.work.WorkUnitListSearchVo;
@@ -25,7 +23,7 @@ class WorkUnitReportRetirementTest {
     void currentAndLegacySortsUseModificationTimeWithinOwner(String sort) {
         WorkUnitMapper mapper = mock(WorkUnitMapper.class);
         AccountLookupService accounts = mock(AccountLookupService.class);
-        WorkUnitService service = new WorkUnitService(mapper, mock(WorkGitMapper.class), accounts, mock(WorkGitCommitClient.class), mock(com.gw.api.service.work.WorkNotificationReservations.class));
+        WorkUnitService service = new WorkUnitService(mapper, accounts, mock(com.gw.api.service.work.WorkNotificationReservations.class));
         when(accounts.getAccountByLoginId("tester")).thenReturn(AcctVo.builder().idx(7L).build());
         when(mapper.selectWorkUnitList(any())).thenReturn(List.of());
 
