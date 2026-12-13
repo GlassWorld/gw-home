@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
+import { tagLabel, tagTone } from '~/features/vault/utils/vault-search'
 import type { Credential } from '~/types/vault'
 
 const props = defineProps<{
@@ -70,20 +71,6 @@ const parsedMemo = computed(() => {
   return DOMPurify.sanitize(parsedHtml)
 })
 
-function getCategoryStyle(categoryColor: string | null) {
-  if (!categoryColor) {
-    return {
-      background: 'rgba(110, 193, 255, 0.12)',
-      color: 'var(--color-accent)'
-    }
-  }
-
-  return {
-    background: `${categoryColor}22`,
-    color: categoryColor
-  }
-}
-
 async function copyPassword() {
   if (!props.credential) {
     return
@@ -141,12 +128,12 @@ async function handleDelete() {
           v-for="category in credential.categories"
           :key="category.categoryUuid"
           class="credential-detail__category-badge"
-          :style="getCategoryStyle(category.color)"
+          :style="{ '--tag': tagTone(category) }"
         >
-          {{ category.name }}
+          #{{ tagLabel(category.name) }}
         </span>
         <span v-if="credential.categories.length === 0" class="credential-detail__category-badge">
-          미분류
+          태그 없음
         </span>
       </div>
     </template>
@@ -207,9 +194,9 @@ async function handleDelete() {
   max-width: 100%;
   flex: none;
   padding: 3px 8px;
-  border-radius: 999px;
-  background: var(--color-primary-soft);
-  color: var(--color-accent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tag, var(--color-accent)) 10%, var(--color-surface));
+  color: var(--tag, var(--color-accent));
   font-size: 0.78rem;
   font-weight: 700;
   white-space: nowrap;

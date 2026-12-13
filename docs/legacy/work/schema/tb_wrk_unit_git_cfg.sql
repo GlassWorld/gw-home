@@ -1,3 +1,4 @@
+-- 종료 기능의 과거 스키마 참고용. 신규 설치나 정리 작업에서는 실행하지 않는다.
 CREATE TABLE IF NOT EXISTS tb_wrk_unit_git_cfg (
     wrk_unit_git_cfg_idx BIGSERIAL PRIMARY KEY,
     wrk_unit_git_cfg_uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),

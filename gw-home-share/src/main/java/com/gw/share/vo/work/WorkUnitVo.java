@@ -1,7 +1,6 @@
 package com.gw.share.vo.work;
 
 import com.gw.share.vo.common.BaseVo;
-import java.time.OffsetDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -32,10 +31,4 @@ public class WorkUnitVo extends BaseVo {
 
     // 사용 여부
     private String useYn;
-
-    // 사용 횟수
-    private Integer useCnt;
-
-    // 마지막 사용 일시
-    private OffsetDateTime lastUsedAt;
 }

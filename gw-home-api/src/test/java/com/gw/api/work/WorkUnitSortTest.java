@@ -17,10 +17,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
-class WorkUnitReportRetirementTest {
+class WorkUnitSortTest {
     @ParameterizedTest
-    @ValueSource(strings = {"updated", "recent", "frequent"})
-    void currentAndLegacySortsUseModificationTimeWithinOwner(String sort) {
+    @ValueSource(strings = {"updated", "", "unknown"})
+    void currentAndUnknownSortsUseModificationTimeWithinOwner(String sort) {
         WorkUnitMapper mapper = mock(WorkUnitMapper.class);
         AccountLookupService accounts = mock(AccountLookupService.class);
         WorkUnitService service = new WorkUnitService(mapper, accounts, mock(com.gw.api.service.work.WorkNotificationReservations.class));

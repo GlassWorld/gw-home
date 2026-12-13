@@ -44,8 +44,6 @@ work:
     microsoft-client-id: ${WORK_M365_CLIENT_ID:}
     microsoft-client-secret: ${WORK_M365_CLIENT_SECRET:}
     poll-delay-ms: ${WORK_MAIL_POLL_DELAY_MS:30000}
-  git:
-    encryption-key: Z3ctaG9tZS1naXQta2V5IQ==
 
 server:
   port: 8080

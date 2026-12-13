@@ -12,14 +12,6 @@
 - 완료 시각과 트리 변경의 직렬화, 최하위 기준 지연 건수를 함께 정비한다. 상세 파일·API 계약과 검증 결과는 실행 계획의 2단계 기록을 따른다.
 - 적용 결과: 기본 다크모드, 통합 내 할 일·기존 폼/쓰기 재사용·대시보드 요약, `cmpl_at` 추가 SQL, 기존 트리의 소유권·순환 방지·진행률 유지. 프런트 타입/빌드, API 테스트·빌드, 임시 PostgreSQL 런타임의 SQL 검증을 통과했다. 실제 DB 배포는 하지 않았다.
 
-## 3단계 착수 검토와 결과
-
-- 보고서 전용 기능 외에도 dashboard의 최근 보고·건수·업데이트, WorkUnit의 보고서 사용 빈도 정렬, 프로필 즐겨찾기에 의존이 있다. 함께 제거해야 삭제 후 호출·링크가 남지 않는다.
-- `DailyReportMapper`는 주간보고 SQL도 포함한다. WorkUnitMapper의 보고서 사용 통계 갱신과 함께 제거하되 기존 컬럼·보고서/매핑 테이블·데이터는 보존한다.
-- `WorkGitCommitClient`는 WorkGitService의 연결 테스트와 WorkUnitService의 커밋 조회에서도 사용하므로 유지한다. 보고서 전용 AI 생성 서비스·리소스·설정만 제거한다.
-- 종료 링크는 인증이 필요한 내 할 일의 안내로 연결하고, 삭제된 API는 404 계약을 검증한다. 저장된 즐겨찾기는 읽기 필터와 선택적 경로 정리 SQL로 대응한다.
-- 사용자가 3단계를 명시적으로 승인했다. 변경 파일 범위·데이터 보관·검증 결과는 실행 계획의 3단계에 기록했다. 보고서 런타임·메뉴·대시보드 의존은 제거했고 DB 데이터와 공용 Git은 보존했다.
-
 ## Scope
 
 ### 후속 공통 컴포넌트·화면 스타일 정리 (2026-10-25)
@@ -90,16 +82,13 @@
 - Java/HTTP/SMTP 테스트, 실제 Mapper SQL의 격리 PostgreSQL 실행, 프런트 시간 변환/타입/빌드, 로컬 fixture UI 검증을 실행했다. 상세 결과는 [4단계 계획 기록](../../todo/common/todo-project-renewal.md#4-정기-요약-메일과-개별-알림)을 따른다. 운영 DB와 SMTP는 아직 적용하지 않았다.
 
 - 반응형 디자인, 공통 컴포넌트, 내 할 일 통합 조회·편집, 정기 요약 메일과 개별 알림, 간트차트, 완료 통계.
-- 일일보고·주간보고의 개인·공개·관리자 기능과 전용 의존성 제거 계획.
 - 기존 업무·TODO·프런트 리팩토링 문서의 현재 상태 정정과 계획 통합.
 - 기존 Nuxt3·TypeScript·Spring Boot·MyBatis 구조, 인증·권한, 유지 대상 기능 보존.
-- 최초 검토는 문서만 변경했다. 사용자 확인 후 1단계 프런트, 2단계 업무·TODO, 3단계 보고서 제거, 4단계 메일 알림을 구현했다. 실제 DB 접속·마이그레이션, 외부 수신자 메일 발송, 배포·커밋은 제외한다.
+- 최초 검토는 문서만 변경했다. 사용자 확인 후 1단계 프런트, 2단계 업무·TODO, 4단계 메일 알림을 구현했다. 실제 DB 접속·마이그레이션, 외부 수신자 메일 발송, 배포·커밋은 제외한다.
 
 ## Summary
 
 - 기존 WorkUnit과 TODO 트리를 확장하는 것이 적절하다. 업무별 트리 CRUD·완료·진행률 계산은 이미 코드에 존재하지만, 여러 업무의 내 할 일을 모으는 조회와 완료 시각·메일 예약 저장 구조는 추가 설계가 필요하다.
-- 보고서 제거는 화면 삭제만으로 끝나지 않는다. 대시보드, 업무 사용 통계 SQL, 즐겨찾기 허용 경로, AI 초안 프롬프트까지 함께 정리해야 한다.
-- 일일·주간보고 데이터는 기능 제거 시 보존한다. 물리 삭제는 보관 기간·백업·참조 관계를 정한 별도 작업으로 분리한다.
 - 아래 분석은 최초 구현 전 기준이다. 1~5단계 실제 변경·검증 결과는 실행 계획에 기록했다. 최초 분석의 미구현 설명은 역사적 기록이며 현재 상태는 상단 적용 결과와 실행 계획을 따른다.
 
 ## Findings or Scores
@@ -147,35 +136,14 @@
 - 발송 직전에 소유권·설정·완료·삭제·예약 버전을 재확인한다. 외부 제공자가 접수했는지 불명확한 실패는 무조건 재발송하지 않는다.
 - 특정 메일 제공자는 아직 정하지 않았다. 운영 발신 도메인·기존 SMTP 또는 API 계정 확인이 선행되어야 한다.
 
-### 7. 보고서 제거 영향은 다른 화면과 저장 정책까지 연결된다
-
-| 영역 | 확인한 대상 | 후속 처리 |
-|------|-------------|-----------|
-| 사용자 화면 | `pages/work/daily-reports/**`, `pages/work/weekly-reports/index.vue`, `pages/weekly-reports/index.vue` | 작성·조회·공개 기능 제거, 기존 URL은 종료 안내 |
-| 관리자 화면 | `pages/admin/daily-reports/index.vue`, `features/admin/composables/use-admin-daily-report-management.ts` | 운영·미작성자 조회 제거 |
-| 대시보드 | `pages/dashboard/index.vue`, `features/dashboard/components/DashboardWeeklyReportSection.vue`, `DashboardWorkspaceSidePanel.vue`, `types/dashboard-workspace.ts` | 보고서 API 호출·건수·최근 보고·바로가기 제거, TODO 요약으로 연결 |
-| feature UI·API | `features/work`의 DailyReport·WeeklyReport·Report 계열, `useDailyReportApi.ts`, `useWeeklyReportApi.ts`, `types/work.ts` | 실제 import를 따라 전용 구현 제거, 공유 타입은 분리 |
-| API·서비스 | DailyReportController, WeeklyReportController, AdminDailyReportController, DailyReportService, WeeklyReportService, WeeklyReportDraftService | 전용 CRUD·공개 조회·원본 조회·초안 생성 제거 |
-| Mapper·모델 | DailyReportMapper 인터페이스·XML, 보고서 DTO·Convert·VO·JVO | 일일·주간 쿼리가 같은 Mapper에 있으므로 함께 조사·정리 |
-| 업무 사용 통계 | WorkUnitMapper의 `refreshWorkUnitUsageStats`, `use_cnt`, `last_used_at` | 보고서 테이블을 참조하는 갱신 SQL 제거, 기존 값의 의미와 정렬 기준 정리 |
-| 메뉴 즐겨찾기 | `navigation-menu.ts`, ProfilePolicy, ProfileService, `tb_mbr_prfl.fav_menu_json` | 허용 목록 제거, 조회 필터 유지, 해당 경로만 정리하고 다른 순서는 보존 |
-| 초안 설정 | `resources/prompts/weekly-report-*.txt`, `application*.yml`의 전용 `openai` 설정 | 다른 사용처 재확인 후 보고서 전용 항목만 제거 |
-| 데이터 | `tb_wrk_dly_rpt`, `tb_wrk_dly_rpt_wrk_unit`, `tb_wrk_wkl_rpt` | 기존 데이터 보존, 런타임 의존 제거와 물리 삭제 분리 |
-
-- 근거: [대시보드](../../../gw-home-ui/pages/dashboard/index.vue), 제거된 `WeeklyReportController` (착수 시 확인), [업무 Mapper](../../../gw-home-infra-db/src/main/resources/mapper/work/WorkUnitMapper.xml), [ProfilePolicy](../../../gw-home-share/src/main/java/com/gw/share/common/policy/ProfilePolicy.java), [ProfileService](../../../gw-home-api/src/main/java/com/gw/api/service/profile/ProfileService.java), [일일보고 DDL](../../../gw-home-infra-db/src/main/resources/sql/ddl/work/tb_wrk_dly_rpt.sql).
-- `TaskListPanel`처럼 이름만으로 공용/전용을 판단하기 어려운 파일은 사용처로 결정한다.
-- Git 계정·저장소·업무 연결은 유지한다. 보고서 작성용 커밋 조회 호출과 `WorkGitCommitClient`는 별도로 사용처를 확인하며 Git 기능 전체를 삭제하지 않는다.
-
-### 8. 기존 문서의 구현 전 설명이 코드보다 오래되었다
+### 7. 기존 문서의 구현 전 설명이 코드보다 오래되었다
 
 | 기존 문서 | 이번 정리 |
 |-----------|-----------|
-| 주간보고 공개 조회 review/todo | 공개 조회 구현 존재를 기록하고, 기능 확장 계획은 종료·리뉴얼 제거 계획으로 대체 |
 | 업무 상세 TODO 트리 review/todo | 구현 존재를 반영하고, 신규 개발 계획을 재사용 기준으로 전환 |
-| work feature 정렬 review/todo | 컴포넌트 구조 원칙을 승계하고 보고서 유지 요구는 제거 계획으로 대체 |
-| 프런트 페이지 리팩토링 review/todo | 공통화 원칙을 승계하고 전체 디자인 변경 제외 제약 및 관리자 보고서 개선 후보를 해제 |
+| work feature 정렬 review/todo | 컴포넌트 구조 원칙을 승계 |
+| 프런트 페이지 리팩토링 review/todo | 공통화 원칙을 승계하고 전체 디자인 변경 제외 제약를 해제 |
 | `docs/frontend/pages.md`, `docs/backend/domain.md` | 현재 구현과 제거 예정 상태를 구분하고 새 계획 연결 |
-| 프런트·백엔드 규칙 문서의 보고서 예시 | 유지되는 업무·TODO 예시로 교체, 규칙 자체는 유지 |
 | `docs/all-ddl.sql` 및 개별 DDL | 현재 스키마 자료이므로 이번 문서 작업에서는 변경하지 않음 |
 
 ## Recommended Next Actions

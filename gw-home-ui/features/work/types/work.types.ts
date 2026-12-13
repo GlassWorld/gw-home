@@ -9,8 +9,6 @@ export interface WorkUnit {
   category: string | null
   status: WorkUnitStatus
   useYn: 'Y' | 'N'
-  useCount: number
-  lastUsedAt: string | null
   createdAt: string
   updatedAt: string
 }

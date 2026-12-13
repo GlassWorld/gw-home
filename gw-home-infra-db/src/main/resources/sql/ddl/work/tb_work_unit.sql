@@ -7,8 +7,6 @@ CREATE TABLE IF NOT EXISTS tb_work_unit (
     ctgr VARCHAR(100),
     sts VARCHAR(20) NOT NULL DEFAULT 'IN_PROGRESS',
     use_yn CHAR(1) NOT NULL DEFAULT 'Y',
-    use_cnt INTEGER NOT NULL DEFAULT 0,
-    last_used_at TIMESTAMPTZ,
     created_by VARCHAR(100) NOT NULL,
     updated_by VARCHAR(100),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -21,5 +19,4 @@ CREATE TABLE IF NOT EXISTS tb_work_unit (
 
 CREATE INDEX IF NOT EXISTS idx_work_unit_mbr_acct ON tb_work_unit (mbr_acct_idx);
 CREATE INDEX IF NOT EXISTS idx_work_unit_listing ON tb_work_unit (mbr_acct_idx, use_yn, updated_at DESC, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_work_unit_last_used_at ON tb_work_unit (mbr_acct_idx, last_used_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_work_unit_idx_owner ON tb_work_unit (work_unit_idx, mbr_acct_idx);

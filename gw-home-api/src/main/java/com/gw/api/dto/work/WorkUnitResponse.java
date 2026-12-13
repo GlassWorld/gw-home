@@ -9,8 +9,6 @@ public record WorkUnitResponse(
         String category,
         String status,
         String useYn,
-        Integer useCount,
-        OffsetDateTime lastUsedAt,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt
 ) {

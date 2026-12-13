@@ -18,7 +18,6 @@ import com.gw.share.vo.account.AcctVo;
 import com.gw.share.vo.work.WorkUnitListSearchVo;
 import com.gw.share.vo.work.WorkUnitVo;
 import java.util.List;
-import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,12 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 public class WorkUnitService {
 
-    // 종료된 보고서 사용순 정렬 요청도 최근 수정순으로 호환한다.
-    private static final Map<String, String> SORT_CLAUSE_MAP = Map.of(
-            "updated", "wu.use_yn DESC, wu.updated_at DESC, wu.created_at DESC",
-            "recent", "wu.use_yn DESC, wu.updated_at DESC, wu.created_at DESC",
-            "frequent", "wu.use_yn DESC, wu.updated_at DESC, wu.created_at DESC"
-    );
+    // 활성 업무를 먼저 표시하고 수정 시각과 생성 시각 순으로 정렬한다.
+    private static final String ORDER_BY = "wu.use_yn DESC, wu.updated_at DESC, wu.created_at DESC";
 
     private final WorkUnitMapper workUnitMapper;
     private final AccountLookupService accountLookupService;
@@ -61,7 +56,7 @@ public class WorkUnitService {
                     .ctgr(normalizeText(request.category()))
                     .sts(normalizeStatus(request.status()))
                     .useYn(normalizeOptionalUseYn(request.useYn()))
-                    .orderByClause(resolveOrderByClause(request.sort()))
+                    .orderByClause(ORDER_BY)
                     .build();
 
             List<WorkUnitResponse> response = workUnitMapper.selectWorkUnitList(query).stream()
@@ -333,11 +328,5 @@ public class WorkUnitService {
                 throw new BusinessException(ErrorCode.BAD_REQUEST, "useYn은 Y 또는 N 이어야 합니다.");
             }
         };
-    }
-
-    // 정렬 키에 맞는 ORDER BY 절을 결정한다.
-    private String resolveOrderByClause(String sort) {
-        String normalized = normalizeText(sort);
-        return SORT_CLAUSE_MAP.getOrDefault(normalized == null ? "updated" : normalized, SORT_CLAUSE_MAP.get("updated"));
     }
 }

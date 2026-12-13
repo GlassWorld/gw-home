@@ -6,14 +6,6 @@ import { useMyWorkTodos } from '../composables/use-my-work-todos'
 import { workTodoGroups } from '../utils/work-todo'
 import type { WorkTodoGroup } from '../types/work.types'
 
-const route = useRoute()
-const router = useRouter()
-const showRetiredReportNotice = computed(() => route.query.notice === 'reports-retired')
-
-function dismissRetiredReportNotice() {
-  return router.replace({ query: { ...route.query, notice: undefined } })
-}
-
 const {
   filters, activeFilterCount, group, page, result, summary, workUnits, availableWorkUnits, createWorkUnits,
   isListLoading, isBusy, isLoading, isSaving, errorMessage, optionsError,
@@ -39,9 +31,6 @@ const groupCounts = computed<Record<WorkTodoGroup, number>>(() => ({
         <CommonBaseButton :disabled="isBusy || !workUnits.some(unit => unit.useYn === 'Y')" @click="startCreate">+ 할 일 추가</CommonBaseButton>
       </template>
     </CommonBasePageHeader>
-    <CommonBaseState v-if="showRetiredReportNotice" state="empty" title="일일보고·주간보고 기능이 종료되었습니다."
-      message="이제 업무 할 일에서 업무를 정리해 주세요. 기존 보고서 데이터는 보관되어 있으며 이 화면에서는 조회할 수 없습니다."
-      action-label="안내 닫기" @action="dismissRetiredReportNotice" />
     <section v-if="summary" class="content-panel todo-inbox__overview" aria-label="현재 완료 현황" :aria-busy="isListLoading">
       <div><span>현재 완료율</span><strong>{{ summary.progressRate }}<small>%</small></strong></div>
       <div class="todo-inbox__progress">

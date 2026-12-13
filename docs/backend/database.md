@@ -103,7 +103,7 @@ CREATE INDEX idx_brd_pst_uuid ON tb_brd_pst (brd_pst_uuid);
 
 **파일 반영과 DB 반영은 별개다. 현재 저장소에는 DDL 자동 실행·Flyway·Liquibase 연결이 없으므로 서버 재시작만으로 테이블이 생성되지 않는다. 실제 DB에는 아직 실행하지 않았다.**
 
-### 생성·변경·보존 대상
+### 생성·변경 대상
 
 | 구분 | 테이블 / 컬럼 | 적용 내용 |
 |------|---------------|-----------|
@@ -113,8 +113,6 @@ CREATE INDEX idx_brd_pst_uuid ON tb_brd_pst (brd_pst_uuid);
 | 4단계 생성 | `tb_wrk_todo_rmd` | TODO별 지정 시각 예약·버전·일정 스냅샷 |
 | 4단계 생성 | `tb_wrk_ntf_dlvr` | 발송 회차·계정별 중복 방지·시도/결과 이력 |
 | 5단계 재사용 | `tb_work_unit`, `tb_wrk_todo` | 간트·완료 통계는 새 테이블 없이 일정·진행률·완료 시각 조회 |
-| 보고서 보존 | `tb_wrk_dly_rpt`, `tb_wrk_dly_rpt_wrk_unit`, `tb_wrk_wkl_rpt` | 기존 테이블·행 유지. 리뉴얼 적용 SQL에 생성·변경·삭제 없음 |
-| Git 보존 | `tb_wrk_git_acct`, `tb_wrk_git_prj`, `tb_wrk_unit_git_cfg`, `tb_wrk_unit_git_prj` | 런타임 연동 종료. 기존 데이터와 복구용 DDL 보존 |
 
 메일을 보내지 않아도 현재 TODO 쓰기 로직의 예약 취소·동기화가 알림 테이블을 사용하므로 **3개 모두 생성해야 한다.** 생성 자체는 메일을 활성화하지 않는다. `WORK_NOTIFICATIONS_ENABLED=false`를 유지한다.
 
@@ -123,7 +121,7 @@ CREATE INDEX idx_brd_pst_uuid ON tb_brd_pst (brd_pst_uuid);
 1. 적용 대상 DB와 `home` 스키마, 백업, 쓰기 중단 시간을 확인한다. 현재 앱의 `currentSchema=home`과 동일한 곳에 적용한다.
 2. [project-renewal-verify.sql](../../gw-home-infra-db/src/main/resources/sql/ddl/work/project-renewal-verify.sql)을 실행해 적용 전 상태를 기록한다. 읽기 전용이며 테이블이 없어도 실행된다.
 3. [project-renewal-migrate.sql](../../gw-home-infra-db/src/main/resources/sql/ddl/work/project-renewal-migrate.sql) **전체를 한 번 실행**한다. 기반 테이블을 확인한 뒤 2단계 완료 시각 → 4단계 설정 → TODO 예약 → 발송 이력 순서로 한 트랜잭션에서 반영한다.
-4. 동일한 확인 SQL을 다시 실행한다. `required=true`인 모든 행이 `ok=true`여야 한다. `required=false`는 보고서·Git의 보존 현황이며 적용 전과 비교한다. 이 확인은 필수 테이블·컬럼 타입·주요 인덱스 점검이고 모든 제약·기존 데이터 정합성을 대신하지 않는다.
+4. 동일한 확인 SQL을 다시 실행한다. 필수 항목 71개가 모두 `ok=true`여야 한다. 이 확인은 필수 테이블·컬럼 타입·주요 인덱스 점검이고 모든 제약·기존 데이터 정합성을 대신하지 않는다.
 5. SQL 성공 후 API → 프런트를 배포하고 TODO 조회·저장·완료/취소·간트·통계를 확인한다. 메일은 비활성 상태를 유지한다.
 
 DB 클라이언트에서 전체 파일을 실행하거나, 본인이 구성한 PostgreSQL 접속 서비스(아래는 `gw-home` 예시)를 사용한다. 명령행에 비밀번호를 넣지 않는다.
@@ -140,14 +138,12 @@ psql --dbname="service=gw-home" --set=ON_ERROR_STOP=1 --file=gw-home-infra-db/sr
 - 정상 적용 후 재실행해도 컬럼·테이블·인덱스와 데이터가 중복 생성되지 않는다. 기존 객체의 잘못된 정의를 `IF NOT EXISTS`가 수리해 주는 것은 아니다. 확인 SQL이 실패하면 구조를 먼저 대조한다.
 - 기반 테이블이 없거나 기존 `cmpl_at`이 다른 타입이면 자동 보정하지 않고 중단한다. `home` 밖의 같은 이름 테이블을 대신 사용하지 않는다.
 - 별도 2단계·4단계 파일을 이미 정상 적용한 환경도 통합 파일을 실행할 수 있다. 통합 파일은 원본 두 파일의 내용을 복제하므로 함께 변경하며 검증 스크립트로 동기화를 확인한다.
-- 앱 롤백 시 추가 컬럼·테이블·이력은 유지한다. 보고서 물리 삭제, 과거 완료일 역산, `drop-legacy-tables.sql` 실행은 이 절차에 포함하지 않는다. 보고서 즐겨찾기 정리는 기존의 별도 선택 작업이다.
+- 앱 롤백 시 추가 컬럼·테이블·이력은 유지한다. 과거 완료일 역산, `drop-legacy-tables.sql` 실행은 이 절차에 포함하지 않는다.
 
 ### 신규 업무 스키마 생성
 
 - 계정 등 앱 기반 도메인 생성이 끝난 `home` 스키마를 전제로 `tb_work_unit.sql` → `tb_wrk_todo.sql` → `tb_wrk_ntf.sql` 순서로 실행한다. 작업 세션의 `search_path`를 `home`으로 명시하고 트랜잭션 안에서 실행한다.
 - 신규 `tb_wrk_todo.sql`에는 이미 `cmpl_at`과 일정 인덱스가 있으므로 완료 시각 추가 파일은 필수가 아니다. 마지막에는 동일한 확인 SQL을 실행한다.
-- GitLab 연동은 종료했다. 기존 Git 테이블은 보관용이며 신규 설치에 필요하지 않다.
-- 종료된 보고서 테이블은 현재 앱 실행의 필수 조건이 아니다. 보관·복구용 DDL과 기존 데이터는 유지한다.
 - `docs/all-ddl.sql`은 참고용 스냅샷으로, 모든 도메인의 최신 설치 파일을 대신하지 않는다. 기존 테이블이 있는 `home`에서는 오류로 중단하며 데이터 삭제 구문은 없다.
 
 ### 적용 SQL 검증 기록 (2026-10-25)
@@ -177,14 +173,14 @@ node gw-home-api/src/test/resources/work/renewal-schema.cjs gw-home-api/build/ve
 - [tb_wrk_ntf.sql](../../gw-home-infra-db/src/main/resources/sql/ddl/work/tb_wrk_ntf.sql)은 `tb_wrk_ntf_stg`(설정·수신 확인), `tb_wrk_todo_rmd`(TODO별 예약), `tb_wrk_ntf_dlvr`(발송 회차·이력)를 추가한다. `docs/all-ddl.sql`에도 동일 정의를 반영했다.
 - 기존 계정·업무·TODO와 2단계 완료 시각 스키마 적용 후, **4단계 API 배포 전에** 이 SQL을 적용한다. 서버 발송 스위치가 꺼져 있어도 TODO 쓰기는 예약 취소·정합성 쿼리를 실행하므로 테이블이 필요하다.
 - 기존 DB에는 전체 `all-ddl.sql`을 실행하지 않는다. 현재 리뉴얼 버전은 위 통합 적용 파일을 사용한다. 알림 DDL만 적용할 때도 대상 스키마와 트랜잭션을 명시하고, 소유자 복합 외래 키용 UNIQUE 인덱스 생성 시 기존 TODO 테이블 잠금 시간을 고려한다.
-- `IF NOT EXISTS`로 정상 적용 후 재실행할 수 있다. 기존 업무·TODO·보고서 행을 삭제/이관하지 않는다. 예약/이력 시각은 TIMESTAMPTZ, TODO 일정 스냅샷은 DATE다.
+- `IF NOT EXISTS`로 정상 적용 후 재실행할 수 있다. 기존 업무·TODO 행을 삭제/이관하지 않는다. 예약/이력 시각은 TIMESTAMPTZ, TODO 일정 스냅샷은 DATE다.
 - 외부 API는 UUID만 사용한다. 기존 `BaseVo`의 실제 내부 필드 `idx`를 상속하고 Mapper에서 `AS idx`로 연결해 기존 모델과 호환한다.
 - 앱 롤백은 전체 발송 중단 후 이전 서버·UI로 되돌린다. 추가 테이블·이력은 보존하며 DROP을 실행하지 않는다. 데이터 보관 기간·물리 삭제는 별도 운영 정책이다.
 - 실제 MyBatis SQL과 새 DDL을 격리된 PGlite에서 실행하는 검증 스크립트는 `gw-home-api/src/test/resources/work/notification-sql.cjs`다. Java 테스트가 `gw-home-api/build/notification-sql.json`을 먼저 생성한다.
 
 ## 일정·통계 읽기 모델 (리뉴얼 5단계)
 
-- 신규 DDL 없이 `tb_work_unit`과 `tb_wrk_todo`의 날짜·완료 시각을 재사용한다. 과거 완료일 미상 값은 유지하며 보고서 보관 데이터는 참조하지 않는다.
+- 신규 DDL 없이 `tb_work_unit`과 `tb_wrk_todo`의 날짜·완료 시각을 재사용한다. 과거 완료일 미상 값은 유지한다.
 - `WorkTodoMapper.ownedWorkTodoSelect`는 소유권·활성·분류 원본, `myWorkTodoSource`는 최하위/일정 겹침 필터다. `WorkInsightsMapper`가 이 원본을 재사용하여 간트 조상, 업무별 현재 현황, 시간대별 완료 추이를 조회한다.
 - 이번 단계가 스키마를 추가하지 않더라도 2단계 완료 시각 SQL과 4단계 알림 SQL은 기존 API의 선행 배포 조건이다. 메일 발송 비활성화는 해당 테이블 의존을 제거하지 않는다.
 - `WorkInsightsMapperContractTest`가 실제 바인딩 SQL을 `build/insights-sql.json`으로 내보낸다. `src/test/resources/work/insights-sql.cjs`에 격리 PGlite 패키지 경로를 전달해 8개 SQL 시나리오를 검증했다. 실제 PostgreSQL JDBC·운영 데이터 규모의 EXPLAIN/인덱스 비용은 후속 회귀·배포 환경에서 확인한다.

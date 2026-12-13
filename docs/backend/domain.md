@@ -7,9 +7,8 @@
 ## 리뉴얼 진행 상태
 
 - 2026-10-25 기준 [리뉴얼 계획](../../work/todo/common/todo-project-renewal.md) 2단계 통합 내 할 일 API·완료 시각 기록을 구현했다. 기존 DB에는 배포 전 추가 마이그레이션이 필요하다.
-- `work`의 업무와 TODO 트리는 유지한다. GitLab 연동은 2026-12-13에 종료했다. 3단계에서 일일·주간보고와 관리자 보고 운영 API·서비스·Mapper·모델 및 초안 생성을 제거했다.
+- `work`는 계정별 업무와 TODO 트리를 관리한다.
 - 내 할 일 통합 조회·완료 시각은 2단계, 서버 정기 요약·개별 메일은 4단계, 간트·완료 통계 읽기 API는 5단계에 구현했다. 사용자 요청으로 실제 메일 발송은 비활성 상태를 유지한다.
-- 보고서 런타임 기능 제거와 `tb_wrk_dly_rpt`, `tb_wrk_dly_rpt_wrk_unit`, `tb_wrk_wkl_rpt`의 데이터·테이블 물리 삭제는 분리한다. 이번 리뉴얼에서는 기존 데이터를 보존한다.
 
 ## 도메인 목록
 
@@ -53,7 +52,7 @@
 | `tag` | `tag` | `tb_tag`, `tb_brd_tag` |
 | `favorite` | `fvt` | `tb_fvt` |
 | `vault` | `vlt` | `tb_vlt_cat`, `tb_vlt_crd` |
-| `work` | `wrk` | `tb_work_unit`, `tb_wrk_todo`; 보고서 테이블은 종료된 기능의 보관 스키마 |
+| `work` | `wrk` | `tb_work_unit`, `tb_wrk_todo` |
 | `life` | `lf` | `tb_lf_todo`, `tb_lf_todo_cat` |
 | `admin` | `adm` | `tb_adm_log` |
 
@@ -63,15 +62,6 @@
 - 관리 기능이라고 해서 무조건 `admin`에 넣지 말고 운영 목적 여부를 확인한다
 - 파일 저장이 필요하면 파일 자체는 `file`, 참조만 각 도메인에 둔다
 - 공지, 금고, 업무 기능은 각각 `notice`, `vault`, `work` 도메인에 우선 배치한다
-
-## 보고서 종료와 보존 경계 (3단계)
-
-- 종료 API: `/api/v1/daily-reports/**`, `/api/v1/weekly-reports/**`(공개 조회·원본 조회·AI 초안 포함), `/api/v1/admin/daily-reports/**` 및 각 기본 경로. 인증·권한 검사 후 공통 `ApiResponse.fail`의 404를 반환한다. 미인증·관리자 접근 제한은 기존 SecurityConfig를 따른다.
-- `DailyReportMapper`와 `WorkUnitMapper.refreshWorkUnitUsageStats`를 제거해 런타임 SQL이 보고서 테이블을 참조하지 않는다. 보고서 전용 OpenAI 설정·프롬프트·생성 상수도 제거했다.
-- `tb_wrk_dly_rpt`, `tb_wrk_dly_rpt_wrk_unit`, `tb_wrk_wkl_rpt`와 업무의 `use_cnt/last_used_at` 값은 보존한다. 기존 업무 응답 필드는 호환을 위해 남겨 두지만 더 이상 갱신·표시·정렬에 사용하지 않으며 TODO 실적이 아니다. `recent/frequent` 정렬 요청은 최근 수정순으로 호환한다.
-- 2026-12-13에 `/api/v1/work-git/**`, 업무의 `/git-commits`, Git 프로젝트 연결·토큰 처리와 연동 UI를 제거했다. 일반 업무 조회·저장은 Git 테이블을 참조하지 않는다. 과거 연동 행과 외부 GitLab 토큰 자체는 변경하지 않는다. 이전 Git 암호화 설정은 런타임에서 사용하지 않는다.
-- 선택적 즐겨찾기 정리: [remove-retired-report-favorites.sql](../../gw-home-infra-db/src/main/resources/sql/ddl/profile/remove-retired-report-favorites.sql). 백업 후 정확히 네 보고서 메뉴 경로만 제거하고 순서를 보존한다. 잘못된 JSON·배열이 아닌 값은 건너뛴다. 재실행 시 변경 없는 행의 수정 시각도 유지한다.
-- 이번 작업은 실제 DB에 접속하거나 마이그레이션을 실행하지 않았다. 보관용 보고서 DDL을 기존 DB에 다시 실행할 필요가 없다. 물리 삭제·이관·백업 반출은 별도 작업이다. 롤백은 이전 앱 버전과 프로필 백업을 이용하며 보고서 데이터 복원은 필요하지 않다.
 
 ## 간트차트와 완료 통계 (5단계)
 

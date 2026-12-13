@@ -1,4 +1,4 @@
--- 4단계 추가 스키마: 기존 업무·TODO·보고서 데이터를 변경하지 않는다.
+-- 업무 알림 설정, 예약, 발송 이력 테이블을 생성한다.
 CREATE TABLE IF NOT EXISTS tb_wrk_ntf_stg (
     wrk_ntf_stg_idx BIGSERIAL PRIMARY KEY,
     wrk_ntf_stg_uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),

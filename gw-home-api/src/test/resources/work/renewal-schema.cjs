@@ -12,7 +12,7 @@ const verify = ddl('work/project-renewal-verify.sql');
 const notification = ddl('work/tb_wrk_ntf.sql');
 const completion = ddl('work/tb_wrk_todo_completion_migrate.sql').replace(/^BEGIN;\n/m, '').replace(/\nCOMMIT;$/, '');
 const aggregate = read('docs/all-ddl.sql');
-const archived = ['tb_wrk_dly_rpt', 'tb_wrk_dly_rpt_wrk_unit', 'tb_wrk_wkl_rpt', 'tb_wrk_git_acct', 'tb_wrk_git_prj', 'tb_wrk_unit_git_cfg', 'tb_wrk_unit_git_prj'];
+const unrelated = ['tb_unrelated'];
 const required = ['tb_mbr_acct', 'tb_work_unit', 'tb_wrk_todo', 'tb_wrk_ntf_stg', 'tb_wrk_todo_rmd', 'tb_wrk_ntf_dlvr'];
 const withoutComments = sql => sql.replace(/--[^\n]*/g, '');
 // 달러 인용을 모르는 클라이언트를 재현한다. 이 파일에서 쓰는 일반 문자열·식별자 인용만 처리한다.
@@ -79,7 +79,9 @@ async function check(name, action) {
   try { await action(db); passed++; console.log('PASS ' + name); }
   finally { await db.close(); }
 }
-(async () => {
+// 격리 DB 검증 도구를 공유하되 다른 스크립트에서 불러올 때는 본 검증을 실행하지 않는다.
+module.exports = { check, base, seed, one, rollbackFailure, snapshot, executeClientScript, required, aggregate, read };
+if (require.main === module) (async () => {
   await check('canonical DDL synchronization and no destructive statements', async () => {
     assert.ok(migrate.includes(completion));
     assert.ok(migrate.includes(notification));
@@ -90,7 +92,7 @@ async function check(name, action) {
     assert.doesNotMatch(withoutComments(verify), /\b(?:CREATE|ALTER|DROP|TRUNCATE|DELETE|UPDATE|INSERT)\b/i);
   });
   await check('missing schema is reported and rejected without creating objects', async db => {
-    assert.equal((await db.query(verify)).rows.length, 78);
+    assert.equal((await db.query(verify)).rows.length, 71);
     assert.equal((await failedChecks(db)).length, 71);
     await rollbackFailure(db, migrate, /home 스키마가 없습니다/);
     assert.equal((await one(db, "SELECT to_regnamespace('home') AS name")).name, null);
@@ -107,9 +109,9 @@ async function check(name, action) {
   await check('existing data and unknown completion dates survive migration and rerun', async db => {
     await base(db, { old: true });
     await seed(db);
-    // 이번 적용 파일이 참조하지 않아야 하는 보고서·Git 테이블에 보존 확인용 행을 둔다.
-    for (const table of archived) await db.exec('CREATE TABLE home.' + table + "(payload TEXT); INSERT INTO home." + table + " VALUES('보존할 기존 데이터');");
-    const oldTables = required.slice(0, 3).concat(archived);
+    // 이번 적용 범위 밖의 테이블에 보존 확인용 행을 둔다.
+    for (const table of unrelated) await db.exec('CREATE TABLE home.' + table + "(payload TEXT); INSERT INTO home." + table + " VALUES('보존할 기존 데이터');");
+    const oldTables = required.slice(0, 3).concat(unrelated);
     const before = await snapshot(db, oldTables, true);
     await db.exec('SET search_path TO public');
     await db.exec(migrate);
@@ -119,10 +121,10 @@ async function check(name, action) {
     assert.equal((await one(db, "SELECT to_regclass('public.tb_wrk_ntf_stg') AS name")).name, null);
     await db.exec("UPDATE home.tb_wrk_todo SET cmpl_at='2026-10-25T00:00:00Z' WHERE wrk_todo_idx=1;");
     await db.exec("INSERT INTO home.tb_wrk_ntf_stg(mbr_acct_idx,created_by) VALUES(1,'owner'); INSERT INTO home.tb_wrk_todo_rmd(mbr_acct_idx,wrk_todo_idx,send_at,created_by) VALUES(1,2,'2026-10-26T00:00:00Z','owner'); INSERT INTO home.tb_wrk_ntf_dlvr(mbr_acct_idx,wrk_todo_rmd_idx,kind,dedup_key,stg_ver,rmd_ver,due_at,next_try_at,created_by) VALUES(1,1,'REMINDER','reminder:1',1,1,'2026-10-26T00:00:00Z','2026-10-26T00:00:00Z','owner');");
-    const after = await snapshot(db, required.concat(archived));
+    const after = await snapshot(db, required.concat(unrelated));
     await db.exec(migrate);
     await ready(db);
-    assert.deepEqual(await snapshot(db, required.concat(archived)), after);
+    assert.deepEqual(await snapshot(db, required.concat(unrelated)), after);
     assert.equal((await one(db, 'SELECT dgst_enabled OR rmd_enabled AS enabled FROM home.tb_wrk_ntf_stg')).enabled, false);
   });
   await check('public tables cannot satisfy missing home prerequisites', async db => {

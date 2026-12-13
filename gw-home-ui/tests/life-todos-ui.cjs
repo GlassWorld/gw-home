@@ -212,7 +212,9 @@ const fixture = http.createServer(async (request, response) => {
     assert.equal(await page.getByRole('navigation', { name: '일상 할 일 분류' }).getByRole('button', { name: /^오늘/ }).getAttribute('aria-pressed'), 'true');
     await page.goto('http://127.0.0.1:19098/work/todos?group=TODAY'); await page.getByRole('heading', { name: '업무 할 일', exact: true }).waitFor();
     assert.equal(await page.getByRole('navigation', { name: '할 일 분류' }).getByRole('button', { name: /^오늘/ }).getAttribute('aria-pressed'), 'true');
-    assert.deepEqual(errors, []); assert(calls.every(call => !call.includes('weekly-reports')));
+    assert.deepEqual(errors, []);
+    assert(calls.includes('GET /api/v1/life-todos'));
+    assert(calls.includes('GET /api/v1/life-todos/summary'));
     console.log('PASS separate dashboard summaries, today links, work label and no runtime errors');
   } finally { if (browser) await browser.close(); if (server) server.kill(); fixture.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

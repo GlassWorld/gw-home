@@ -18,37 +18,20 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-class ReportRetirementIntegrationTest {
+class WorkRouteAccessIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JwtProvider jwtProvider;
 
     @ParameterizedTest
     @CsvSource({
-            "GET, /api/v1/work-git/accounts",
-            "POST, /api/v1/work-git/accounts",
-            "GET, /api/v1/work-git/projects",
-            "GET, /api/v1/work-git/projects/options",
-            "POST, /api/v1/work-git/projects/10000000-0000-0000-0000-000000000001/connection-test",
-            "GET, /api/v1/work-units/10000000-0000-0000-0000-000000000001/git-commits",
-            "GET, /api/v1/daily-reports",
-            "GET, /api/v1/daily-reports/10000000-0000-0000-0000-000000000001",
-            "GET, /api/v1/daily-reports/missing",
-            "POST, /api/v1/daily-reports",
-            "PUT, /api/v1/daily-reports/10000000-0000-0000-0000-000000000001",
-            "GET, /api/v1/weekly-reports",
-            "GET, /api/v1/weekly-reports/10000000-0000-0000-0000-000000000001",
-            "GET, /api/v1/weekly-reports/open",
-            "GET, /api/v1/weekly-reports/open/members",
-            "GET, /api/v1/weekly-reports/open/10000000-0000-0000-0000-000000000001",
-            "GET, /api/v1/weekly-reports/daily-sources",
-            "POST, /api/v1/weekly-reports",
-            "PUT, /api/v1/weekly-reports/10000000-0000-0000-0000-000000000001",
-            "POST, /api/v1/weekly-reports/ai-draft",
-            "GET, /api/v1/admin/daily-reports",
-            "GET, /api/v1/admin/daily-reports/missing"
+            "GET, /api/v1/missing-resource",
+            "POST, /api/v1/missing-resource",
+            "PUT, /api/v1/missing-resource/10000000-0000-0000-0000-000000000001",
+            "GET, /api/v1/work-units/10000000-0000-0000-0000-000000000001/missing-resource",
+            "GET, /api/v1/admin/missing-resource"
     })
-    void retiredRoutesReturnCommonNotFound(String method, String path) throws Exception {
+    void unknownRoutesReturnCommonNotFound(String method, String path) throws Exception {
         String role = path.contains("/admin/") ? "ADMIN" : "USER";
         mockMvc.perform(request(HttpMethod.valueOf(method), path)
                         .header("Authorization", "Bearer " + jwtProvider.generateAccessToken("tester", role))
@@ -59,8 +42,8 @@ class ReportRetirementIntegrationTest {
     }
 
     @Test
-    void removedAdminRouteStillRespectsRoleBoundary() throws Exception {
-        mockMvc.perform(get("/api/v1/admin/daily-reports")
+    void unknownAdminRouteRespectsRoleBoundary() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/missing-resource")
                         .header("Authorization", "Bearer " + jwtProvider.generateAccessToken("tester", "USER")))
                 .andExpect(status().isForbidden());
     }
