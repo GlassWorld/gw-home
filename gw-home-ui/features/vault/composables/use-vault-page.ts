@@ -137,7 +137,11 @@ export function useVaultPage() {
 
   watch([keyword, picked, mode, onlyFavorites], () => {
     activeUuid.value = ''
-    if (results.value) results.value.scrollTop = 0
+    // 페이지 아래에서 태그를 고르거나 다시 입력하면 검색 조건과 첫 결과를 함께 보여 준다.
+    const field = search.value
+    if (field && field.getBoundingClientRect().top < 0) {
+      field.closest('[role="search"]')?.scrollIntoView({ block: 'start' })
+    }
   })
   watch(() => [route.query.keyword, route.query.categoryUuids, route.query.categoryUuid], readQuery, { immediate: true })
   watch(account, value => {
