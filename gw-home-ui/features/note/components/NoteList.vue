@@ -74,7 +74,7 @@ function paste(event: ClipboardEvent) {
           <span class="snippet">{{ item.title.trim() ? item.preview : item.preview.trim().split('\n').slice(1).join(' ') }}</span>
           <small><NoteIcon :name="item.folderUuid ? 'folder' : 'inbox'" />
             <span>{{ folders.find(f => f.uuid === item.folderUuid)?.name || '미분류' }}</span>
-            <NoteIcon v-if="item.workUnitUuid" name="link" /><time>{{ date(item.updatedAt) }}</time>
+            <time>{{ date(item.updatedAt) }}</time>
           </small>
         </button>
       </section>

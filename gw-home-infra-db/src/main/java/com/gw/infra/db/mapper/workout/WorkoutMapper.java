@@ -1,0 +1,29 @@
+package com.gw.infra.db.mapper.workout;
+
+import com.gw.share.vo.workout.*;
+import com.gw.share.jvo.workout.WktSessJvo;
+import com.gw.share.jvo.workout.WorkoutCatalogJvo;
+import java.time.LocalDate;
+import java.util.List;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+@Mapper
+public interface WorkoutMapper {
+    List<WorkoutCatalogJvo> selectCatalog();
+    Long selectOwnerForUpdate(@Param("owner") long owner);
+    List<WktSessJvo> selectSessions(@Param("owner") long owner, @Param("uuid") String uuid,
+                                    @Param("from") LocalDate from, @Param("to") LocalDate to);
+    List<WktIbVo> selectMeasurements(@Param("owner") long owner, @Param("uuid") String uuid,
+                                     @Param("from") LocalDate from, @Param("to") LocalDate to);
+    int insertSession(WktSessVo session);
+    int insertExercise(WktExVo exercise);
+    int insertSets(@Param("sets") List<WktSetVo> sets);
+    int insertMeasurement(WktIbVo measurement);
+    int updateSession(WktSessVo session);
+    int updateMeasurement(WktIbVo measurement);
+    int deleteSets(@Param("owner") long owner, @Param("id") long id, @Param("login") String login);
+    int deleteExercises(@Param("owner") long owner, @Param("id") long id, @Param("login") String login);
+    int deleteSession(@Param("owner") long owner, @Param("id") long id, @Param("login") String login);
+    int deleteMeasurement(@Param("owner") long owner, @Param("id") long id, @Param("login") String login);
+}

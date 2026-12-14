@@ -7,5 +7,4 @@ import lombok.experimental.SuperBuilder;
 @Getter @Setter @SuperBuilder @NoArgsConstructor @AllArgsConstructor
 public class NoteJvo extends NoteVo {
     private String folderUuid;
-    private String workUnitUuid;
 }

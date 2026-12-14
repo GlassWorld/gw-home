@@ -33,14 +33,13 @@ class NoteHttpTest {
     }
 
     @Test void acceptsUntitledNoteAndUsesPrincipal() throws Exception {
-        UUID work = UUID.randomUUID();
-        var summary = new Summary("external", "", "기록", null, work.toString(), List.of(), false, false, 1, null, false);
-        var request = new SaveNote("", "기록", null, null, work, List.of(), List.of(), false, false, 0);
+        var summary = new Summary("external", "", "기록", null, List.of(), false, false, 1, null, false);
+        var request = new SaveNote("", "기록", null, null, List.of(), List.of(), false, false, 0);
         when(service.saveNote("tester", null, request)).thenReturn(new Detail(summary, "기록", null, List.of()));
         mvc.perform(post(PATH).header("Authorization", token()).contentType("application/json").content("""
-                {"title":"","body":"기록","tags":[],"checks":[],"work_unit_uuid":"%s","mbr_acct_idx":999}
-                """.formatted(work)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.summary.work_unit_uuid").value(work.toString()))
+                {"title":"","body":"기록","tags":[],"checks":[],"mbr_acct_idx":999}
+                """))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.summary.work_unit_uuid").doesNotExist())
                 .andExpect(jsonPath("$.data.summary.mbr_acct_idx").doesNotExist());
     }
 

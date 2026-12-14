@@ -16,6 +16,9 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: dev
       VAULT_ENCRYPTION_KEY: ${VAULT_ENCRYPTION_KEY:-}
+      WORKOUT_TOOL_OWNER_UUID: ${WORKOUT_TOOL_OWNER_UUID:-}
+      WORKOUT_TOOL_SESSION_SHA256: ${WORKOUT_TOOL_SESSION_SHA256:-}
+      WORKOUT_TOOL_INBODY_SHA256: ${WORKOUT_TOOL_INBODY_SHA256:-}
     networks:
       - app-network
     restart: unless-stopped

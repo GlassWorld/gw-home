@@ -1,13 +1,10 @@
 <script setup lang="ts">
 import type { Note, NoteFolder, NoteCheck } from '../types/note'
-import type { WorkUnitOption } from '~/features/work/types/work.types'
 import NoteIcon from './NoteIcon.vue'
 
 const props = defineProps<{
   note: Note
   folders: NoteFolder[]
-  work: WorkUnitOption[]
-  workError: boolean
   saving: boolean
   dirty: boolean
   saveError: string
@@ -17,31 +14,18 @@ const emit = defineEmits<{
   edit: [patch: Partial<Note>]
   back: []
   retry: []
-  reloadWork: []
   duplicate: []
   trash: []
   recover: []
 }>()
 const { showToast } = useToast()
 const more = ref(false)
-const linking = ref(false)
-const linkArea = ref<HTMLElement>()
-watch(linking, async visible => {
-  if (!visible) return
-  await nextTick()
-  linkArea.value?.scrollIntoView({ block: 'nearest' })
-})
 const addingTag = ref(false)
 const tag = ref('')
 const tagInput = ref<HTMLInputElement>()
 const codeInput = ref<HTMLTextAreaElement>()
 const editingCode = ref(false)
 const checks = ref<HTMLElement>()
-const workOptions = computed(() => [
-  { value: '', label: '연결 안 함' },
-  ...props.work.map(unit => ({ value: unit.workUnitUuid, label: unit.title }))
-])
-const unit = computed(() => props.work.find(item => item.workUnitUuid === props.note.workUnitUuid))
 const parts = computed(() => (props.note.code?.length ?? 0) > 16000 ? [props.note.code ?? ''] : (props.note.code ?? '').split(/(\b(?:select|as|from|insert|update|set|where|join|left|on|and|or|limit|group|order|by|asc|desc|distinct|count|null|case|when|end|true|false|[0-9]+)\b|\b\w+(?=\())/gi))
 const sql = computed(() => /\b(select|update|insert|delete|create)\b/i.test(props.note.code ?? ''))
 const complete = computed(() => [props.note.title, props.note.body, props.note.code,
@@ -142,21 +126,12 @@ function addCheck() {
           <button v-if="!note.trashed" class="note-action" aria-label="체크 항목 삭제" @click="updateCheck(index, null)"><NoteIcon name="close" /></button>
         </div>
       </div>
-      <div v-if="linking || note.workUnitUuid" ref="linkArea" class="linked">
-        <span>연결된 업무</span>
-        <NuxtLink v-if="unit" :to="'/work/todos/' + unit.workUnitUuid"><NoteIcon name="link" />{{ unit.title }}</NuxtLink>
-        <button v-if="!note.trashed" @click="linking = !linking">{{ linking ? '닫기' : '변경' }}</button>
-        <CommonBaseState v-if="workError" state="error" message="업무를 불러올 수 없습니다." action-label="다시 시도" @action="emit('reloadWork')" />
-        <CommonSearchableSelect v-else-if="linking" label="업무 연결" :model-value="note.workUnitUuid ?? ''" :options="workOptions"
-          @update:model-value="emit('edit', { workUnitUuid: $event || null }); linking = false" />
-      </div>
     </div>
     <CommonBaseState v-if="saveError" state="error" :message="saveError" :action-label="conflict ? '사본으로 저장' : '다시 시도'" @action="conflict ? emit('recover') : emit('retry')" />
     <footer>
       <template v-if="!note.trashed">
         <button class="note-action" title="체크 항목 추가" aria-label="체크 항목 추가" :disabled="note.checks.length >= 200" @click="addCheck"><NoteIcon name="check" /></button>
         <button class="note-action" title="코드 블록" aria-label="코드 블록" @click="editCode"><NoteIcon name="code" /></button>
-        <button class="note-action" title="업무 연결" aria-label="업무 연결" :aria-pressed="linking" @click="linking = !linking"><NoteIcon name="link" /></button>
       </template>
       <button class="note-action" title="메모 전체 복사" aria-label="메모 전체 복사" @click="copy(complete)"><NoteIcon name="copy" /></button>
       <span class="spacer" />
@@ -179,16 +154,16 @@ select { max-width: 45%; min-width: 0; min-height: var(--control-height); color:
 .paper { padding: clamp(16px, 2.1vw, 32px); flex: 1; min-width: 0; overflow: auto; }
 .title, .note-body, .code textarea, .check input[type=text] { display: block; width: 100%; background: none; padding: 0; border: none; color: inherit; font: inherit; min-width: 0; }
 .title { font-size: clamp(1.25rem, 2vw, 1.65rem); font-weight: 700; letter-spacing: -.04em; }
-.meta, .linked, .check, .code header, footer, .linked a, .code button { display: flex; align-items: center; gap: var(--space-2); }
-.meta, .linked { flex-wrap: wrap; font-size: .82rem; color: var(--color-text-muted); }
+.meta, .check, .code header, footer, .code button { display: flex; align-items: center; gap: var(--space-2); }
+.meta { flex-wrap: wrap; font-size: .82rem; color: var(--color-text-muted); }
 .meta { margin: 10px 0 18px; }
-.tag, .linked a { color: var(--color-primary-strong); background: var(--color-primary-soft); padding: 3px 8px; border: 0; border-radius: var(--radius-small); max-width: 100%; overflow-wrap: anywhere; }
+.tag { color: var(--color-primary-strong); background: var(--color-primary-soft); padding: 3px 8px; border: 0; border-radius: var(--radius-small); max-width: 100%; overflow-wrap: anywhere; }
 .tag:nth-of-type(even) { color: #d6c7ff; background: #342c4b; }
 textarea { field-sizing: content; resize: vertical; }
 .note-body { min-height: 3.2em; line-height: 1.75; }
 .code { border: 1px solid var(--color-border); background: color-mix(in srgb, var(--color-surface) 62%, var(--color-background)); margin: 12px 0 20px; }
 .code header { color: var(--color-text-muted); font-size: .8rem; padding: 4px 12px; }
-.code button, .linked button { padding: 0 4px; border: none; color: var(--color-text-muted); background: none; min-height: var(--button-height-small); }
+.code button { padding: 0 4px; border: none; color: var(--color-text-muted); background: none; min-height: var(--button-height-small); }
 .code pre, .code textarea { padding: 14px; min-height: 48px; white-space: pre-wrap; overflow-wrap: anywhere; font: .9rem/1.75 Consolas, monospace; margin: 0; }
 .code pre { white-space: pre; overflow-x: auto; }
 .code textarea { min-height: 150px; font-size: 1rem; }
@@ -196,11 +171,9 @@ textarea { field-sizing: content; resize: vertical; }
 .fn { color: var(--color-primary); }
 .check input[type=checkbox] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--color-primary); }
 .check input:checked + input { color: var(--color-text-muted); text-decoration: line-through; }
-.linked { margin-top: 20px; }
-.linked > :last-child:not(a,button) { flex: 1 0 100%; min-width: 0; }
 footer { min-height: 50px; border-top: 1px solid var(--color-border); padding: 6px var(--space-3); color: var(--color-text-muted); }
 @media (pointer: coarse) {
-  .tag, .linked button, .linked a { min-height: var(--button-height-small); }
+  .tag { min-height: var(--button-height-small); }
   .check input[type=text] { min-height: var(--control-height); }
 }
 @media (max-width: 767px) {
@@ -210,7 +183,6 @@ footer { min-height: 50px; border-top: 1px solid var(--color-border); padding: 6
   .note-body { min-height: 2em; }
   .code { margin: 8px 0 12px; }
   .code pre { padding: 10px; font-size: .81rem; }
-  .linked { margin-top: 12px; }
 }
 @media (max-height: 490px) {
   .paper { padding-block: 10px; }

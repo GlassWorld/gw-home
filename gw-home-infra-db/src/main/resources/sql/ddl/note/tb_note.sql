@@ -27,7 +27,6 @@ CREATE TABLE IF NOT EXISTS tb_note (
     note_uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
     mbr_acct_idx BIGINT NOT NULL REFERENCES tb_mbr_acct(mbr_acct_idx),
     note_fldr_idx BIGINT,
-    work_unit_idx BIGINT,
     ttl VARCHAR(200) NOT NULL DEFAULT '',
     body TEXT NOT NULL DEFAULT '',
     code TEXT,
@@ -41,8 +40,6 @@ CREATE TABLE IF NOT EXISTS tb_note (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     del_at TIMESTAMPTZ,
-    FOREIGN KEY (work_unit_idx, mbr_acct_idx) REFERENCES tb_work_unit(work_unit_idx, mbr_acct_idx)
-        ON DELETE SET NULL (work_unit_idx),
     FOREIGN KEY (note_fldr_idx, mbr_acct_idx) REFERENCES tb_note_fldr(note_fldr_idx, mbr_acct_idx)
 );
 

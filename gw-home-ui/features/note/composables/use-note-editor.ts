@@ -46,7 +46,7 @@ export function useNoteEditor(api: ReturnType<typeof useNoteApi>, onSaved: (note
       const status = (error as { response?: { status?: number } }).response?.status
       conflict.value = status === 409
       saveError.value = conflict.value ? '다른 곳에서 변경된 메모입니다. 내 편집본을 새 메모로 보관하세요.'
-        : status === 404 ? '메모 또는 연결 대상을 찾을 수 없습니다. 폴더와 업무를 확인하세요.'
+        : status === 404 ? '메모 또는 연결 대상을 찾을 수 없습니다. 폴더를 확인하세요.'
           : '저장하지 못했습니다. 입력 내용은 이 화면에 남아 있습니다.'
       return false
     } finally {

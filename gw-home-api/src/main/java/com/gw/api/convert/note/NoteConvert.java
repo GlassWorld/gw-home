@@ -15,9 +15,9 @@ public class NoteConvert {
     private final ObjectMapper json;
 
     // 코드와 본문은 공백까지 보존하고 태그만 정리한다.
-    public NoteVo toVo(SaveNote request, Long owner, String uuid, Long folder, Long work, String login) {
+    public NoteVo toVo(SaveNote request, Long owner, String uuid, Long folder, String login) {
         try {
-            return NoteVo.builder().uuid(uuid).mbrAcctIdx(owner).noteFldrIdx(folder).workUnitIdx(work)
+            return NoteVo.builder().uuid(uuid).mbrAcctIdx(owner).noteFldrIdx(folder)
                     .ttl(request.title()).body(request.body()).code(request.code())
                     .tags(json.writeValueAsString(request.tags().stream().map(String::strip).distinct().toList()))
                     .chks(json.writeValueAsString(request.checks())).pinned(request.pinned()).starred(request.starred())
@@ -32,7 +32,7 @@ public class NoteConvert {
         String body = note.getBody();
         int end = body.offsetByCodePoints(0, Math.min(220, body.codePointCount(0, body.length())));
         return new Summary(note.getUuid(), note.getTtl(), body.substring(0, end), note.getFolderUuid(),
-                note.getWorkUnitUuid(), read(note.getTags(), new TypeReference<>() { }),
+                read(note.getTags(), new TypeReference<>() { }),
                 note.isPinned(), note.isStarred(), note.getRev(), note.getUpdatedAt(), note.getDelAt() != null);
     }
 

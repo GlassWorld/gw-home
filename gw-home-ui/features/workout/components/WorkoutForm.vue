@@ -1,0 +1,123 @@
+<script setup lang="ts">
+import { catalogEntry, groups, weights, type CatalogItem, type Exercise, type Session, type SetEntry } from '../types/workout'
+import ExerciseIcon from './ExerciseIcon.vue'
+import ExercisePicker from './ExercisePicker.vue'
+
+const props = defineProps<{ day: string, original?: Session, busy: boolean, names: string[], catalog: CatalogItem[] }>()
+const emit = defineEmits<{ save: [Session], cancel: [] }>()
+function blankSet(): SetEntry {
+  return { reps: null, weight_kg: null, set_count: 1, weight_type: 'TOTAL' }
+}
+function blankExercise(): Exercise {
+  return { name: '', kind: 'STRENGTH', sets: [blankSet()] }
+}
+const draft = ref<Session>(props.original
+  ? { ...props.original, exercises: props.original.exercises.map(ex => ({ ...ex, sets: groups(ex.sets) })) }
+  : { uuid: '', date: props.day, exercises: [blankExercise()] })
+const warning = ref('')
+const picking = ref<Exercise>()
+
+function choose(item: CatalogItem) {
+  const ex = picking.value
+  if (!ex) return
+  const previous = catalogEntry(props.catalog, ex)
+  const filled = ex.sets.some(set => set.weight_kg != null || set.reps != null || set.set_count !== 1)
+  if (ex.kind !== item.kind) {
+    if ((filled || ex.duration_seconds || ex.distance_km) && !window.confirm('운동 유형을 변경하면 기존 세트 또는 유산소 수치가 지워집니다. 변경할까요?')) return
+    ex.kind = item.kind
+    changeKind(ex)
+  }
+  if (!ex.body_part || ex.body_part === previous?.category_name) ex.body_part = item.category_name
+  ex.name = item.name
+  if (!filled && item.weight_type && ex.sets[0]) ex.sets[0].weight_type = item.weight_type
+  picking.value = undefined
+}
+
+function rename(ex: Exercise, event: Event) {
+  if (ex.body_part === catalogEntry(props.catalog, ex)?.category_name) ex.body_part = null
+  ex.name = (event.target as HTMLInputElement).value
+}
+function changeKind(ex: Exercise) {
+  ex.sets = ex.kind === 'CARDIO' ? [] : [blankSet()]
+  ex.duration_seconds = null
+  ex.distance_km = null
+}
+function submit() {
+  warning.value = ''
+  for (const ex of draft.value.exercises) {
+    if (!ex.name.trim()) { warning.value = '운동 종목을 입력하세요.'; return }
+    if (ex.sets.reduce((sum, item) => sum + item.set_count, 0) > 100) {
+      warning.value = '종목마다 최대 100세트까지 입력할 수 있습니다.'
+      return
+    }
+  }
+  draft.value.uuid ||= crypto.randomUUID()
+  emit('save', { ...draft.value, date: props.day })
+}
+</script>
+
+<template>
+  <form class="content-panel panel stack" @submit.prevent="submit">
+    <div class="line">
+      <h2>{{ original ? '운동 수정' : '운동 등록' }}</h2>
+      <CommonBaseButton v-if="original" variant="secondary" size="small" @click="emit('cancel')">취소</CommonBaseButton>
+    </div>
+    <datalist id="recent-exercises"><option v-for="name in names" :key="name" :value="name" /></datalist>
+    <fieldset v-for="(ex,index) in draft.exercises" :key="index" :disabled="busy" class="stack">
+      <button v-if="catalog.length" type="button" class="pick" aria-haspopup="dialog" @click="picking = ex">
+        <ExerciseIcon :icon="catalogEntry(catalog, ex)?.icon_key" />
+        <span>{{ catalogEntry(catalog, ex)?.category_name || '운동 종목' }} · 그림으로 선택</span>
+        <span aria-hidden="true">›</span>
+      </button>
+      <div class="line">
+        <label class="grow">운동 종목<input :value="ex.name" required maxlength="100" list="recent-exercises" placeholder="종목 직접 입력" @input="rename(ex,$event)"></label>
+        <label>유형<select v-model="ex.kind" @change="changeKind(ex)">
+          <option value="STRENGTH">근력</option><option value="CARDIO">유산소</option>
+        </select></label>
+      </div>
+      <template v-if="ex.kind === 'STRENGTH'">
+        <div v-for="(set,position) in ex.sets" :key="position" class="stack">
+          <div class="columns">
+            <label>횟수<input v-model.number="set.reps" inputmode="numeric" type="number" min="1" max="100000" placeholder="회"></label>
+            <label>세트<input v-model.number="set.set_count" required inputmode="numeric" type="number" min="1" max="100"></label>
+            <label>무게 (kg)<input v-model.number="set.weight_kg" :disabled="set.weight_type === 'BODY'" inputmode="decimal" type="number" step="0.01" min="0" max="99999.99" placeholder="선택"></label>
+          </div>
+          <div class="line">
+            <select v-model="set.weight_type" aria-label="중량 기준" class="grow" @change="set.weight_type === 'BODY' && (set.weight_kg = null)">
+              <option v-for="(label,key) in weights" :key="key" :value="key">{{ label }}</option>
+            </select>
+            <CommonBaseButton v-if="ex.sets.length > 1" variant="secondary" @click="ex.sets.splice(position,1)">줄 삭제</CommonBaseButton>
+          </div>
+        </div>
+        <CommonBaseButton variant="secondary" @click="ex.sets.push({ ...ex.sets[ex.sets.length - 1]!, set_count: 1 })">+ 한 줄 더</CommonBaseButton>
+      </template>
+      <div v-else class="line">
+        <label>운동 시간 (분)<input type="number" inputmode="decimal" :value="ex.duration_seconds ? ex.duration_seconds / 60 : ''" required min="0.01" step="any" max="1440" @input="ex.duration_seconds = Math.round(Number(($event.target as HTMLInputElement).value) * 60)"></label>
+        <label>거리 (km)<input v-model.number="ex.distance_km" type="number" min="0.001" step="0.001" inputmode="decimal" placeholder="선택"></label>
+      </div>
+      <details>
+        <summary>기구 · 운동 부위</summary>
+        <div class="line"><label>기구<input v-model.trim="ex.equipment" maxlength="100"></label><label>주 운동 부위<input v-model.trim="ex.body_part" maxlength="30"></label></div>
+      </details>
+      <CommonBaseButton v-if="draft.exercises.length > 1" variant="secondary" @click="draft.exercises.splice(index,1)">종목 삭제</CommonBaseButton>
+    </fieldset>
+    <details><summary>컨디션 · 메모</summary>
+      <label>컨디션<input v-model="draft.condition_memo" maxlength="2000"></label>
+      <label>운동 메모<textarea v-model="draft.memo" maxlength="4000" /></label>
+      <label>다음 운동<input v-model="draft.next_memo" maxlength="2000"></label>
+    </details>
+    <p v-if="warning" role="alert">{{ warning }}</p>
+    <div class="line">
+      <CommonBaseButton variant="secondary" :disabled="busy" @click="draft.exercises.push(blankExercise())">+ 종목 추가</CommonBaseButton>
+      <CommonBaseButton type="submit" class="grow" :loading="busy">{{ original ? '수정 저장' : '운동 등록' }}</CommonBaseButton>
+    </div>
+  </form>
+  <ExercisePicker v-if="picking" :catalog="catalog" :current="catalogEntry(catalog,picking)?.icon_key"
+    @select="choose" @close="picking = undefined" />
+</template>
+
+<style scoped>
+.pick { display:flex; align-items:center; gap:12px; border:1px solid var(--color-border-strong); background:var(--color-surface-muted); padding:6px 12px 6px 6px; border-radius:8px; color:var(--color-primary-strong); font:inherit; font-weight:600; cursor:pointer; }
+.pick:hover { border-color:var(--color-primary); }
+.pick span:last-child { margin-left:auto; font-size:22px; }
+</style>

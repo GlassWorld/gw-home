@@ -6,7 +6,6 @@ export interface NoteSummary {
   title: string
   preview: string
   folderUuid: string | null
-  workUnitUuid: string | null
   tags: string[]
   pinned: boolean
   starred: boolean
@@ -22,7 +21,7 @@ export interface Note extends NoteSummary {
 }
 
 export interface NoteFilter {
-  kind: 'all' | 'star' | 'work' | 'inbox' | 'folder' | 'tag' | 'trash'
+  kind: 'all' | 'star' | 'inbox' | 'folder' | 'tag' | 'trash'
   label: string
   value?: string
 }

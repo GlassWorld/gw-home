@@ -4,7 +4,6 @@ import com.gw.api.convert.note.NoteConvert;
 import com.gw.api.dto.note.NoteDtos.*;
 import com.gw.api.service.account.AccountLookupService;
 import com.gw.infra.db.mapper.note.NoteMapper;
-import com.gw.infra.db.mapper.work.WorkUnitMapper;
 import com.gw.share.common.exception.BusinessException;
 import com.gw.share.common.exception.ErrorCode;
 import com.gw.share.jvo.note.NoteJvo;
@@ -23,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class NoteService {
     private final AccountLookupService accounts;
     private final NoteMapper notes;
-    private final WorkUnitMapper workUnits;
     private final NoteConvert convert;
 
     // 본인의 폴더와 조건에 맞는 메모 미리보기를 반환한다.
@@ -52,7 +50,7 @@ public class NoteService {
         return owned("getNote", login, owner -> convert.toDetail(requireNote(owner, uuid.toString())));
     }
 
-    // 소유자가 일치하는 폴더와 업무만 연결하고 편집 버전을 검사한다.
+    // 소유자가 일치하는 폴더만 연결하고 편집 버전을 검사한다.
     @Transactional
     public Detail saveNote(String login, UUID uuid, SaveNote request) {
         return owned("saveNote", login, owner -> {
@@ -62,14 +60,8 @@ public class NoteService {
                 folder = notes.selectFolderId(owner, request.folderUuid().toString());
                 if (folder == null) throw new BusinessException(ErrorCode.NOT_FOUND);
             }
-            Long work = null;
-            if (request.workUnitUuid() != null) {
-                var unit = workUnits.selectWorkUnit(request.workUnitUuid().toString(), owner);
-                if (unit == null) throw new BusinessException(ErrorCode.NOT_FOUND);
-                work = unit.getIdx();
-            }
             String key = (uuid == null ? UUID.randomUUID() : uuid).toString();
-            var note = convert.toVo(request, owner, key, folder, work, login);
+            var note = convert.toVo(request, owner, key, folder, login);
             if (uuid == null) {
                 notes.insertNote(note);
             } else if (notes.updateNote(note) != 1) {

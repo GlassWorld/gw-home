@@ -23,15 +23,13 @@
     <!-- 메모 목록과 상세의 공통 메타데이터를 가져온다. -->
     <sql id="metadata">
         n.note_uuid AS uuid, n.ttl, n.tags::text AS tags, n.pinned, n.starred, n.rev,
-        n.updated_at, n.del_at, f.note_fldr_uuid AS folder_uuid, w.work_unit_uuid
+        n.updated_at, n.del_at, f.note_fldr_uuid AS folder_uuid
     </sql>
-    <!-- 삭제된 업무의 연결 정보는 노출하지 않고 개인 메모는 보존한다. -->
+    <!-- 본인 메모와 활성 폴더를 연결한다. -->
     <sql id="ownedNotes">
         FROM tb_note n
         LEFT JOIN tb_note_fldr f ON f.note_fldr_idx = n.note_fldr_idx
             AND f.mbr_acct_idx = n.mbr_acct_idx AND f.del_at IS NULL
-        LEFT JOIN tb_work_unit w ON w.work_unit_idx = n.work_unit_idx
-            AND w.mbr_acct_idx = n.mbr_acct_idx AND w.del_at IS NULL
         WHERE n.mbr_acct_idx = #{owner}
     </sql>
 
@@ -56,15 +54,15 @@
 
     <!-- 소유자와 연결 대상을 검증한 새 메모를 생성한다. -->
     <insert id="insertNote">
-        INSERT INTO tb_note (note_uuid, mbr_acct_idx, note_fldr_idx, work_unit_idx, ttl, body, code,
+        INSERT INTO tb_note (note_uuid, mbr_acct_idx, note_fldr_idx, ttl, body, code,
                              tags, chks, pinned, starred, created_by)
-        VALUES (CAST(#{uuid} AS UUID), #{mbrAcctIdx}, #{noteFldrIdx}, #{workUnitIdx}, #{ttl}, #{body}, #{code},
+        VALUES (CAST(#{uuid} AS UUID), #{mbrAcctIdx}, #{noteFldrIdx}, #{ttl}, #{body}, #{code},
                 CAST(#{tags} AS JSONB), CAST(#{chks} AS JSONB), #{pinned}, #{starred}, #{createdBy})
     </insert>
 
     <!-- 이전 화면의 자동 저장이 다른 기기의 수정이나 삭제를 덮어쓰지 않게 한다. -->
     <update id="updateNote">
-        UPDATE tb_note SET note_fldr_idx = #{noteFldrIdx}, work_unit_idx = #{workUnitIdx},
+        UPDATE tb_note SET note_fldr_idx = #{noteFldrIdx},
             ttl = #{ttl}, body = #{body}, code = #{code}, tags = CAST(#{tags} AS JSONB),
             chks = CAST(#{chks} AS JSONB), pinned = #{pinned}, starred = #{starred},
             updated_at = now(), updated_by = #{updatedBy}, rev = rev + 1

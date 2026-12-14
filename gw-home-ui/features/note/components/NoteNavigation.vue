@@ -14,7 +14,7 @@ const name = ref('')
 const adding = ref(false)
 const pending = ref(false)
 const groups = computed<{ name: string; items: NoteFilter[] }[]>(() => [
-  { name: '', items: [allNotes, { kind: 'star', label: '즐겨찾기' }, { kind: 'work', label: '업무 연결' }, { kind: 'inbox', label: '미분류' }] },
+  { name: '', items: [allNotes, { kind: 'star', label: '즐겨찾기' }, { kind: 'inbox', label: '미분류' }] },
   { name: '폴더', items: props.folders.map(f => ({ kind: 'folder', label: f.name, value: f.uuid })) },
   { name: '태그', items: Array.from(new Set(props.notes.filter(n => !n.trashed).flatMap(n => n.tags))).sort()
     .map(tag => ({ kind: 'tag', label: tag, value: tag })) },

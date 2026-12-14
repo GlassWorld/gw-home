@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.gw.infra.db.mapper.workout.WorkoutMapper">
+    <!-- 등록과 조회에 공통으로 사용할 활성 분류와 종목만 표시 순서대로 읽는다. -->
+    <select id="selectCatalog" resultType="WorkoutCatalogJvo">
+        SELECT e.wkt_ex_mst_uuid AS uuid, c.cat_cd, c.cat_nm, e.ex_nm, e.icon_key, e.kind_cd, e.wt_cd
+        FROM tb_wkt_ex_mst e
+        JOIN tb_wkt_cat c ON c.wkt_cat_idx = e.wkt_cat_idx
+        WHERE e.del_at IS NULL AND c.del_at IS NULL
+        ORDER BY c.sort_ord, c.cat_cd, e.sort_ord, e.icon_key
+    </select>
+
+    <!-- 계정별 회차 배정과 중복 요청 확인을 직렬화한다. -->
+    <select id="selectOwnerForUpdate" resultType="long">
+        SELECT mbr_acct_idx FROM tb_mbr_acct WHERE mbr_acct_idx = #{owner} AND del_at IS NULL FOR UPDATE
+    </select>
+
+    <!-- 세트는 종목별로 먼저 묶어 유산소 시간과 운동 회차가 중복되지 않도록 한다. -->
+    <select id="selectSessions" resultType="WktSessJvo">
+        SELECT s.wkt_sess_idx AS idx, s.wkt_sess_uuid AS uuid, s.wkt_dt, s.sess_no, s.cond_memo,
+               s.memo, s.next_memo, s.updated_at, s.del_at,
+               (SELECT json_agg(json_build_object(
+                    'name', e.ex_nm, 'equipment', e.eqp_nm, 'body_part', e.part_cd, 'kind', e.kind_cd,
+                    'duration_seconds', e.dur_sec, 'distance_km', e.dist_km,
+                    'sets', COALESCE((SELECT json_agg(json_build_object(
+                        'weight_type', t.wt_cd, 'weight_kg', t.wt_kg, 'reps', t.reps, 'set_count', 1
+                    ) ORDER BY t.set_no)
+                    FROM tb_wkt_set t WHERE t.wkt_ex_idx = e.wkt_ex_idx
+                        AND t.mbr_acct_idx = #{owner} AND t.del_at IS NULL), '[]'::json)
+                ) ORDER BY e.sort_ord)
+                FROM tb_wkt_ex e WHERE e.wkt_sess_idx = s.wkt_sess_idx
+                  AND e.mbr_acct_idx = #{owner} AND e.del_at IS NULL)::text AS exercises
+        FROM tb_wkt_sess s WHERE s.mbr_acct_idx = #{owner}
+        <choose>
+            <when test="uuid != null">AND s.wkt_sess_uuid = CAST(#{uuid} AS uuid)</when>
+            <otherwise>AND s.del_at IS NULL AND s.wkt_dt BETWEEN #{from} AND #{to}</otherwise>
+        </choose>
+        ORDER BY s.wkt_dt DESC, s.sess_no DESC
+    </select>
+
+    <!-- 측정일이 같을 때 측정 시각과 등록 순서를 적용한다. -->
+    <select id="selectMeasurements" resultType="WktIbVo">
+        SELECT wkt_ib_idx AS idx, wkt_ib_uuid AS uuid, msr_dt, msr_at, dev_nm, cond_cd, memo,
+               wt_kg, smm_kg, fat_kg, pbf_pct, bmi, bmr_kcal, vfl, score, whr, updated_at, del_at
+        FROM tb_wkt_ib WHERE mbr_acct_idx = #{owner}
+        <choose>
+            <when test="uuid != null">AND wkt_ib_uuid = CAST(#{uuid} AS uuid)</when>
+            <otherwise>AND del_at IS NULL AND msr_dt BETWEEN #{from} AND #{to}</otherwise>
+        </choose>
+        ORDER BY msr_dt DESC, msr_at DESC NULLS LAST, wkt_ib_idx DESC
+    </select>
+
+    <!-- 운동 회차 등록 -->
+    <insert id="insertSession" useGeneratedKeys="true" keyProperty="idx" keyColumn="wkt_sess_idx">
+        INSERT INTO tb_wkt_sess (wkt_sess_uuid, mbr_acct_idx, wkt_dt, sess_no, cond_memo, memo, next_memo, created_by)
+        VALUES
+            (CAST(#{uuid} AS uuid), #{mbrAcctIdx}, #{wktDt}, (SELECT COALESCE(MAX(sess_no), 0) + 1 FROM tb_wkt_sess WHERE mbr_acct_idx = #{mbrAcctIdx} AND wkt_dt = #{wktDt} AND del_at IS NULL), #{condMemo}, #{memo}, #{nextMemo}, #{createdBy})
+        ON CONFLICT (wkt_sess_uuid) DO NOTHING
+    </insert>
+
+    <!-- 운동 회차 수정 시 날짜를 바꾼 경우에만 새 회차를 배정한다. -->
+    <update id="updateSession">
+        UPDATE tb_wkt_sess SET
+            wkt_dt = #{wktDt},
+            sess_no = CASE WHEN wkt_dt = #{wktDt} THEN sess_no ELSE (SELECT COALESCE(MAX(sess_no), 0) + 1 FROM tb_wkt_sess WHERE mbr_acct_idx = #{mbrAcctIdx} AND wkt_dt = #{wktDt} AND del_at IS NULL) END,
+            cond_memo = #{condMemo},
+            memo = #{memo},
+            next_memo = #{nextMemo},
+            updated_by = #{updatedBy}, updated_at = clock_timestamp()
+        WHERE wkt_sess_idx = #{idx} AND mbr_acct_idx = #{mbrAcctIdx} AND del_at IS NULL
+    </update>
+
+    <!-- 본인의 활성 운동 회차 기록만 소프트 삭제한다. -->
+    <update id="deleteSession">
+        UPDATE tb_wkt_sess SET del_at = now(), updated_at = now(), updated_by = #{login}
+        WHERE mbr_acct_idx = #{owner} AND del_at IS NULL
+          AND wkt_sess_idx = #{id}
+    </update>
+
+    <!-- 수행 종목 등록 -->
+    <insert id="insertExercise" useGeneratedKeys="true" keyProperty="idx" keyColumn="wkt_ex_idx">
+        INSERT INTO tb_wkt_ex (mbr_acct_idx, wkt_sess_idx, sort_ord, ex_nm, eqp_nm, part_cd, kind_cd, dur_sec, dist_km, created_by)
+        VALUES
+            (#{mbrAcctIdx}, #{wktSessIdx}, #{sortOrd}, #{exNm}, #{eqpNm}, #{partCd}, #{kindCd}, #{durSec}, #{distKm}, #{createdBy})
+    </insert>
+
+    <!-- 본인의 활성 수행 종목 기록만 소프트 삭제한다. -->
+    <update id="deleteExercises">
+        UPDATE tb_wkt_ex SET del_at = now(), updated_at = now(), updated_by = #{login}
+        WHERE mbr_acct_idx = #{owner} AND del_at IS NULL
+          AND wkt_sess_idx = #{id}
+    </update>
+
+    <!-- 근력 세트 등록 -->
+    <insert id="insertSets">
+        INSERT INTO tb_wkt_set (mbr_acct_idx, wkt_ex_idx, set_no, wt_cd, wt_kg, reps, created_by)
+        VALUES
+        <foreach collection="sets" item="item" separator=",">
+            (#{item.mbrAcctIdx}, #{item.wktExIdx}, #{item.setNo}, #{item.wtCd}, #{item.wtKg}, #{item.reps}, #{item.createdBy})
+        </foreach>
+    </insert>
+
+    <!-- 본인의 활성 근력 세트 기록만 소프트 삭제한다. -->
+    <update id="deleteSets">
+        UPDATE tb_wkt_set SET del_at = now(), updated_at = now(), updated_by = #{login}
+        WHERE mbr_acct_idx = #{owner} AND del_at IS NULL
+          AND wkt_ex_idx IN (SELECT wkt_ex_idx FROM tb_wkt_ex WHERE wkt_sess_idx = #{id} AND mbr_acct_idx = #{owner} AND del_at IS NULL)
+    </update>
+
+    <!-- 인바디 측정 등록 -->
+    <insert id="insertMeasurement" useGeneratedKeys="true" keyProperty="idx" keyColumn="wkt_ib_idx">
+        INSERT INTO tb_wkt_ib (wkt_ib_uuid, mbr_acct_idx, msr_dt, msr_at, dev_nm, cond_cd, memo, wt_kg, smm_kg, fat_kg, pbf_pct, bmi, bmr_kcal, vfl, score, whr, created_by)
+        VALUES
+            (CAST(#{uuid} AS uuid), #{mbrAcctIdx}, #{msrDt}, #{msrAt}, #{devNm}, #{condCd}, #{memo}, #{wtKg}, #{smmKg}, #{fatKg}, #{pbfPct}, #{bmi}, #{bmrKcal}, #{vfl}, #{score}, #{whr}, #{createdBy})
+        ON CONFLICT (wkt_ib_uuid) DO NOTHING
+    </insert>
+
+    <!-- 인바디 측정값과 측정 조건을 함께 변경한다. -->
+    <update id="updateMeasurement">
+        UPDATE tb_wkt_ib SET
+            msr_dt = #{msrDt},
+            msr_at = #{msrAt},
+            dev_nm = #{devNm},
+            cond_cd = #{condCd},
+            memo = #{memo},
+            wt_kg = #{wtKg},
+            smm_kg = #{smmKg},
+            fat_kg = #{fatKg},
+            pbf_pct = #{pbfPct},
+            bmi = #{bmi},
+            bmr_kcal = #{bmrKcal},
+            vfl = #{vfl},
+            score = #{score},
+            whr = #{whr},
+            updated_by = #{updatedBy}, updated_at = clock_timestamp()
+        WHERE wkt_ib_idx = #{idx} AND mbr_acct_idx = #{mbrAcctIdx} AND del_at IS NULL
+    </update>
+
+    <!-- 본인의 활성 인바디 측정 기록만 소프트 삭제한다. -->
+    <update id="deleteMeasurement">
+        UPDATE tb_wkt_ib SET del_at = now(), updated_at = now(), updated_by = #{login}
+        WHERE mbr_acct_idx = #{owner} AND del_at IS NULL
+          AND wkt_ib_idx = #{id}
+    </update>
+</mapper>

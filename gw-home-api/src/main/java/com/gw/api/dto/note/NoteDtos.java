@@ -18,13 +18,13 @@ public final class NoteDtos {
 
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record SaveNote(@NotNull @Size(max = 200) String title, @NotNull @Size(max = 100000) String body,
-                           @Size(max = 100000) String code, UUID folderUuid, UUID workUnitUuid,
+                           @Size(max = 100000) String code, UUID folderUuid,
                            @NotNull @Size(max = 30) List<@NotBlank @Size(max = 40) String> tags,
                            @NotNull @Size(max = 200) List<@Valid @NotNull Check> checks,
                            boolean pinned, boolean starred, @PositiveOrZero int version) { }
 
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
-    public record Summary(String uuid, String title, String preview, String folderUuid, String workUnitUuid,
+    public record Summary(String uuid, String title, String preview, String folderUuid,
                           List<String> tags, boolean pinned, boolean starred, int version,
                           OffsetDateTime updatedAt, boolean trashed) { }
 
