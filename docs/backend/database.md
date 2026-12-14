@@ -99,6 +99,10 @@ CREATE INDEX idx_brd_pst_uuid ON tb_brd_pst (brd_pst_uuid);
 - 문서용 생성 스냅샷은 [all-ddl.sql](../all-ddl.sql)이다. 빈 `home` 스키마에서만 실행되며 기존 DB의 갱신·초기화용 파일이 아니다. 전체 앱의 설치 자동화가 아니므로 개별 도메인 DDL을 기준으로 한다.
 - 개별 DDL을 바꾸면 집계 스크립트도 함께 최신화한다
 
+## 구버전 업무·일상 스키마 이력
+
+**아래 개인 메모 절 전까지는 과거 이력이다. 현재 설치에 사용하지 않는다.** 현재 설치는 [운동 관리](#운동-관리)를 따른다. 기존 9개 테이블은 앱 전환과 백업 검증 후에만 [폐기 스크립트](../../gw-home-infra-db/src/main/resources/sql/ddl/workout/retire-work-life.sql)로 제거한다. 데이터가 있는 테이블도 삭제된다.
+
 ## 리뉴얼 테이블 생성·적용 안내
 
 **파일 반영과 DB 반영은 별개다. 현재 저장소에는 DDL 자동 실행·Flyway·Liquibase 연결이 없으므로 서버 재시작만으로 테이블이 생성되지 않는다. 실제 DB에는 아직 실행하지 않았다.**
@@ -148,7 +152,7 @@ psql --dbname="service=gw-home" --set=ON_ERROR_STOP=1 --file=gw-home-infra-db/sr
 
 ### 적용 SQL 검증 기록 (2026-10-25)
 
-- [renewal-schema.cjs](../../gw-home-api/src/test/resources/work/renewal-schema.cjs): 원본 동기화, 빈 DB 확인, 신규 생성, 기존 데이터·완료일 미상 보존과 재실행, 스키마 분리, 중간 오류의 전체 롤백, 잘못된 완료 시각 타입 거부, 통합 DDL의 재초기화 차단, 인덱스 누락 감지에 더해 달러 인용 블록 분리 오류 재현·수정본 문장별 실행을 포함한 12개 시나리오를 통과했다.
+- `renewal-schema.cjs` (구버전 검증 파일): 원본 동기화, 빈 DB 확인, 신규 생성, 기존 데이터·완료일 미상 보존과 재실행, 스키마 분리, 중간 오류의 전체 롤백, 잘못된 완료 시각 타입 거부, 통합 DDL의 재초기화 차단, 인덱스 누락 감지에 더해 달러 인용 블록 분리 오류 재현·수정본 문장별 실행을 포함한 12개 시나리오를 통과했다.
 - 기존 알림 SQL 검증 13개도 통과했다. 운영 DB 접속 없이 격리 PGlite에서 실행했으며 애플리케이션 의존성을 추가하지 않았다.
 - 재현: 테스트용 PGlite가 설치된 환경에서 저장소 루트 기준으로 아래 명령을 실행한다. 마지막 인자는 설치된 패키지 디렉터리이며 현재 로컬 검증 경로의 예시다.
 
@@ -204,9 +208,19 @@ node gw-home-api/src/test/resources/work/renewal-schema.cjs gw-home-api/build/ve
 - 운영 DB에는 아직 적용하지 않았다. 서버 재시작만으로 테이블이 생성되지 않는다. `docs/all-ddl.sql`은 빈 스키마용 참고 스냅샷이다.
 
 ## 개인 메모
-- 기존 PostgreSQL 15 이상 DB에는 [tb_note.sql](../../gw-home-infra-db/src/main/resources/sql/ddl/note/tb_note.sql) 전체를 API 배포 전에 실행한다. home 스키마의 회원 계정과 업무 테이블, 업무와 소유자의 복합 유일 인덱스가 필요하다.
+- 기존 PostgreSQL 15 이상 DB에는 [tb_note.sql](../../gw-home-infra-db/src/main/resources/sql/ddl/note/tb_note.sql) 전체를 API 배포 전에 실행한다. home 스키마의 회원 계정 테이블이 필요하다.
 - 새 스키마 정의는 [all-ddl.sql](../all-ddl.sql)에도 반영했다. 프로필 빠른 메모는 복사하거나 변경하지 않는다.
 - 복구 시 이전 UI와 API를 먼저 복원한다. 데이터가 없는 경우만 [rollback.sql](../../gw-home-infra-db/src/main/resources/sql/ddl/note/rollback.sql)로 두 신규 테이블을 제거할 수 있다.
+
+## 운동 관리
+
+- 운동 기록용 4개 테이블을 이미 설치한 DB는 [종목 목록 SQL](../../gw-home-infra-db/src/main/resources/sql/ddl/workout/workout-catalog.sql)만 추가 실행한다. 운동 기능을 처음 추가할 때는 아래 운동 설치 SQL 실행 후 종목 목록 SQL을 실행한다. 빈 DB용 통합 DDL에는 두 단계가 모두 포함되어 있다.
+- `tb_wkt_cat` 7개 분류와 `tb_wkt_ex_mst` 28개 종목은 공통 목록이다. cat_cd와 icon_key로 중복을 방지한다. 기존 운동 일지에는 FK를 추가하지 않는다. [목록 롤백](../../gw-home-infra-db/src/main/resources/sql/ddl/workout/workout-catalog-rollback.sql)은 목록 두 개만 제거한다. 추가 데이터나 변경 이력이 있으면 중단한다.
+- 기존 PostgreSQL 15 이상의 `home.tb_mbr_acct`가 있는 DB에는 [운동 설치 SQL](../../gw-home-infra-db/src/main/resources/sql/ddl/workout/workout-migrate.sql) 전체를 API 배포 전에 한 번 실행한다. 동명 테이블이나 인덱스 충돌 시 트랜잭션이 실패한다. 재실행 전 ROLLBACK 후 기존 정의를 대조한다. [통합 DDL](../all-ddl.sql)은 빈 스키마 전용이다.
+- `tb_wkt_sess` → `tb_wkt_ex` → `tb_wkt_set` 순으로 회차·종목·근력 세트를 저장한다. 계정과 운동 종류를 복합 FK로 검사한다. `tb_wkt_ib`는 운동과 독립된 인바디 기록이며 측정일과 지표 하나 이상이 필요하다. 날짜별 합계와 차트는 활성 원본에서 계산한다.
+- UUID의 UNIQUE 제약으로 인덱스가 생성된다. 소프트 삭제 시 하위 행 처리, 소유 계정별 접근 제어와 동일 UUID 재시도 처리는 통합 테스트로 검증했다.
+- 복구 시 쓰기를 중지하고 이전 앱을 복원한다. [롤백 SQL](../../gw-home-infra-db/src/main/resources/sql/ddl/workout/workout-rollback.sql)은 네 테이블 모두 비어 있을 때만 실행한다. 소프트 삭제된 기록도 보호한다.
+- 격리 검증은 저장소 루트에서 `node gw-home-infra-db/src/test/resources/workout/workout-ddl.cjs <PGlite 패키지 경로>`로 실행한다.
 
 ## 자격증명 암호화
 
