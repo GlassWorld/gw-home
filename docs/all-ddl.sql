@@ -1,7 +1,5 @@
 -- 참고용 생성 스냅샷: 기존 DB에는 실행하지 않는다. 전체 앱의 설치 자동화 파일은 아니다.
--- 기존 DB는 sql/ddl/work/project-renewal-migrate.sql과 docs/backend/database.md를 따른다.
--- 일상 기능 추가는 sql/ddl/life/life-todos-migrate.sql을 별도로 적용한다.
--- 매일 체크 추가는 sql/ddl/life/life-daily-migrate.sql을 별도로 적용한다.
+-- 운동 관리 추가는 sql/ddl/workout/workout-migrate.sql을 별도로 적용한다.
 -- PostgreSQL 15 기준. 빈 home 스키마에만 생성하며, 기존 테이블·데이터를 삭제하지 않는다.
 BEGIN;
 CREATE SCHEMA IF NOT EXISTS home;
@@ -29,6 +27,10 @@ CREATE TABLE tb_mbr_acct (
     lck_yn         BOOLEAN      NOT NULL DEFAULT FALSE,
     lck_at         TIMESTAMPTZ,
     otp_enabled    BOOLEAN      NOT NULL DEFAULT FALSE,
+    otp_required   BOOLEAN      NOT NULL DEFAULT TRUE,
+    google_sub     VARCHAR(255),
+    google_email   VARCHAR(255),
+    google_linked_at TIMESTAMPTZ,
     otp_secret     TEXT,
     otp_fail_cnt   INT          NOT NULL DEFAULT 0,
     otp_last_failed_at TIMESTAMPTZ,
@@ -38,6 +40,10 @@ CREATE TABLE tb_mbr_acct (
     updated_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
     del_at         TIMESTAMPTZ
 );
+
+-- 계정 조회 시 사용하는 활성 구글 연결의 중복을 방지한다.
+CREATE UNIQUE INDEX ux_tb_mbr_acct_google_sub ON tb_mbr_acct (google_sub)
+    WHERE google_sub IS NOT NULL AND del_at IS NULL;
 
 COMMENT ON TABLE tb_mbr_acct IS '회원 계정';
 COMMENT ON COLUMN tb_mbr_acct.mbr_acct_idx IS '회원 계정 PK';
@@ -426,340 +432,6 @@ COMMENT ON COLUMN tb_fav.mbr_acct_idx IS '회원 계정 PK';
 COMMENT ON COLUMN tb_fav.created_by IS '생성자 로그인 ID';
 COMMENT ON COLUMN tb_fav.created_at IS '생성 일시';
 
-CREATE TABLE tb_work_unit (
-    work_unit_idx   BIGSERIAL    PRIMARY KEY,
-    work_unit_uuid  UUID         NOT NULL UNIQUE DEFAULT gen_random_uuid(),
-    mbr_acct_idx    BIGINT       NOT NULL,
-    ttl             VARCHAR(200) NOT NULL,
-    dscr            TEXT,
-    ctgr            VARCHAR(100),
-    sts             VARCHAR(20)  NOT NULL DEFAULT 'IN_PROGRESS',
-    use_yn          CHAR(1)      NOT NULL DEFAULT 'Y',
-    created_by      VARCHAR(100) NOT NULL,
-    updated_by      VARCHAR(100),
-    created_at      TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    updated_at      TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    del_at          TIMESTAMPTZ,
-    CONSTRAINT chk_work_unit_sts CHECK (sts IN ('IN_PROGRESS', 'DONE', 'ON_HOLD')),
-    CONSTRAINT chk_work_unit_use_yn CHECK (use_yn IN ('Y', 'N'))
-);
-
-CREATE INDEX idx_work_unit_mbr_acct ON tb_work_unit (mbr_acct_idx);
-CREATE INDEX idx_work_unit_listing ON tb_work_unit (mbr_acct_idx, use_yn, updated_at DESC, created_at DESC);
-CREATE UNIQUE INDEX ux_work_unit_idx_owner ON tb_work_unit (work_unit_idx, mbr_acct_idx);
-
-COMMENT ON TABLE tb_work_unit IS '업무 등록';
-COMMENT ON COLUMN tb_work_unit.work_unit_idx IS '업무 PK';
-COMMENT ON COLUMN tb_work_unit.work_unit_uuid IS '업무 UUID';
-COMMENT ON COLUMN tb_work_unit.mbr_acct_idx IS '회원 계정 PK';
-COMMENT ON COLUMN tb_work_unit.ttl IS '업무명';
-COMMENT ON COLUMN tb_work_unit.dscr IS '업무 설명';
-COMMENT ON COLUMN tb_work_unit.ctgr IS '업무 카테고리';
-COMMENT ON COLUMN tb_work_unit.sts IS '업무 상태';
-COMMENT ON COLUMN tb_work_unit.use_yn IS '사용 여부';
-COMMENT ON COLUMN tb_work_unit.created_by IS '생성자 로그인 ID';
-COMMENT ON COLUMN tb_work_unit.updated_by IS '수정자 로그인 ID';
-COMMENT ON COLUMN tb_work_unit.created_at IS '생성 일시';
-COMMENT ON COLUMN tb_work_unit.updated_at IS '수정 일시';
-COMMENT ON COLUMN tb_work_unit.del_at IS '삭제 일시';
-
-CREATE TABLE tb_wrk_todo (
-    wrk_todo_idx       BIGSERIAL    PRIMARY KEY,
-    wrk_todo_uuid      UUID         NOT NULL UNIQUE DEFAULT gen_random_uuid(),
-    work_unit_idx      BIGINT       NOT NULL,
-    mbr_acct_idx       BIGINT       NOT NULL,
-    prnt_wrk_todo_idx  BIGINT,
-    ttl                VARCHAR(200) NOT NULL,
-    dscr               TEXT,
-    sts                VARCHAR(20)  NOT NULL DEFAULT 'TODO',
-    prgs_rt            INTEGER      NOT NULL DEFAULT 0,
-    strt_dt            DATE,
-    due_dt             DATE,
-    cmpl_at            TIMESTAMPTZ,
-    sort_ord           INTEGER      NOT NULL DEFAULT 1,
-    created_by         VARCHAR(100) NOT NULL,
-    updated_by         VARCHAR(100),
-    created_at         TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    updated_at         TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    del_at             TIMESTAMPTZ,
-    CONSTRAINT chk_wrk_todo_sts CHECK (sts IN ('TODO', 'IN_PROGRESS', 'DONE')),
-    CONSTRAINT chk_wrk_todo_prgs_rt CHECK (prgs_rt >= 0 AND prgs_rt <= 100)
-);
-
-CREATE INDEX idx_wrk_todo_work_unit ON tb_wrk_todo (work_unit_idx, del_at);
-CREATE INDEX idx_wrk_todo_owner ON tb_wrk_todo (mbr_acct_idx, del_at);
-CREATE INDEX idx_wrk_todo_parent_sort ON tb_wrk_todo (work_unit_idx, prnt_wrk_todo_idx, sort_ord, del_at);
-CREATE INDEX idx_wrk_todo_owner_schedule ON tb_wrk_todo (mbr_acct_idx, due_dt, strt_dt, wrk_todo_idx) WHERE del_at IS NULL;
-
-COMMENT ON TABLE tb_wrk_todo IS '업무 TODO 트리';
-COMMENT ON COLUMN tb_wrk_todo.wrk_todo_idx IS '업무 TODO PK';
-COMMENT ON COLUMN tb_wrk_todo.wrk_todo_uuid IS '업무 TODO UUID';
-COMMENT ON COLUMN tb_wrk_todo.work_unit_idx IS '업무 PK';
-COMMENT ON COLUMN tb_wrk_todo.mbr_acct_idx IS '회원 계정 PK';
-COMMENT ON COLUMN tb_wrk_todo.prnt_wrk_todo_idx IS '부모 업무 TODO PK';
-COMMENT ON COLUMN tb_wrk_todo.ttl IS 'TODO 제목';
-COMMENT ON COLUMN tb_wrk_todo.dscr IS 'TODO 설명';
-COMMENT ON COLUMN tb_wrk_todo.sts IS 'TODO 상태';
-COMMENT ON COLUMN tb_wrk_todo.prgs_rt IS '진행률';
-COMMENT ON COLUMN tb_wrk_todo.strt_dt IS '시작일';
-COMMENT ON COLUMN tb_wrk_todo.due_dt IS '마감일';
-COMMENT ON COLUMN tb_wrk_todo.cmpl_at IS '최하위 TODO 직접 완료 시각, 기존 완료일 미상은 NULL';
-COMMENT ON COLUMN tb_wrk_todo.sort_ord IS '정렬 순서';
-COMMENT ON COLUMN tb_wrk_todo.created_by IS '생성자 로그인 ID';
-COMMENT ON COLUMN tb_wrk_todo.updated_by IS '수정자 로그인 ID';
-COMMENT ON COLUMN tb_wrk_todo.created_at IS '생성 일시';
-COMMENT ON COLUMN tb_wrk_todo.updated_at IS '수정 일시';
-COMMENT ON COLUMN tb_wrk_todo.del_at IS '삭제 일시';
-
--- 업무 알림 설정, 예약, 발송 이력 테이블을 생성한다.
-CREATE TABLE IF NOT EXISTS tb_wrk_ntf_stg (
-    wrk_ntf_stg_idx BIGSERIAL PRIMARY KEY,
-    wrk_ntf_stg_uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
-    mbr_acct_idx BIGINT NOT NULL UNIQUE REFERENCES tb_mbr_acct(mbr_acct_idx),
-    rcpt_email VARCHAR(254) NOT NULL DEFAULT '',
-    vrfd_at TIMESTAMPTZ,
-    vrfy_hash VARCHAR(100),
-    vrfy_expires_at TIMESTAMPTZ,
-    vrfy_sent_at TIMESTAMPTZ,
-    vrfy_tries INTEGER NOT NULL DEFAULT 0,
-    vrfy_window_at TIMESTAMPTZ,
-    vrfy_count INTEGER NOT NULL DEFAULT 0,
-    dgst_enabled BOOLEAN NOT NULL DEFAULT FALSE,
-    rmd_enabled BOOLEAN NOT NULL DEFAULT FALSE,
-    tm_zone VARCHAR(64) NOT NULL DEFAULT 'Asia/Seoul',
-    dgst_time VARCHAR(5) NOT NULL DEFAULT '09:00',
-    dgst_cycle VARCHAR(10) NOT NULL DEFAULT 'DAILY' CHECK (dgst_cycle IN ('DAILY','WEEKDAYS')),
-    next_dgst_at TIMESTAMPTZ,
-    ver BIGINT NOT NULL DEFAULT 1,
-    created_by VARCHAR(100) NOT NULL,
-    updated_by VARCHAR(100),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    del_at TIMESTAMPTZ
-);
-CREATE INDEX IF NOT EXISTS idx_wrk_ntf_stg_due ON tb_wrk_ntf_stg(next_dgst_at) WHERE dgst_enabled AND del_at IS NULL;
-
--- 계정과 TODO를 함께 제한하는 외래 키를 추가한다.
-CREATE UNIQUE INDEX IF NOT EXISTS ux_wrk_todo_idx_owner ON tb_wrk_todo(wrk_todo_idx, mbr_acct_idx);
-CREATE TABLE IF NOT EXISTS tb_wrk_todo_rmd (
-    wrk_todo_rmd_idx BIGSERIAL PRIMARY KEY,
-    wrk_todo_rmd_uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
-    mbr_acct_idx BIGINT NOT NULL REFERENCES tb_mbr_acct(mbr_acct_idx),
-    wrk_todo_idx BIGINT NOT NULL UNIQUE,
-    send_at TIMESTAMPTZ NOT NULL,
-    enabled BOOLEAN NOT NULL DEFAULT TRUE,
-    ver BIGINT NOT NULL DEFAULT 1,
-    strt_dt DATE,
-    due_dt DATE,
-    created_by VARCHAR(100) NOT NULL,
-    updated_by VARCHAR(100),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    del_at TIMESTAMPTZ,
-    FOREIGN KEY (wrk_todo_idx,mbr_acct_idx) REFERENCES tb_wrk_todo(wrk_todo_idx,mbr_acct_idx)
-);
-CREATE UNIQUE INDEX IF NOT EXISTS ux_wrk_todo_rmd_idx_owner ON tb_wrk_todo_rmd(wrk_todo_rmd_idx,mbr_acct_idx);
-CREATE TABLE IF NOT EXISTS tb_wrk_ntf_dlvr (
-    wrk_ntf_dlvr_idx BIGSERIAL PRIMARY KEY,
-    wrk_ntf_dlvr_uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
-    mbr_acct_idx BIGINT NOT NULL REFERENCES tb_mbr_acct(mbr_acct_idx),
-    wrk_todo_rmd_idx BIGINT,
-    kind VARCHAR(10) NOT NULL CHECK (kind IN ('DIGEST','REMINDER')),
-    dedup_key VARCHAR(150) NOT NULL,
-    stg_ver BIGINT NOT NULL,
-    rmd_ver BIGINT,
-    due_at TIMESTAMPTZ NOT NULL,
-    next_try_at TIMESTAMPTZ NOT NULL,
-    sts VARCHAR(12) NOT NULL DEFAULT 'PENDING' CHECK (sts IN ('PENDING','CLAIMED','SENDING','SENT','RETRY','FAILED','CANCELLED','UNKNOWN')),
-    attempts INTEGER NOT NULL DEFAULT 0,
-    claim_token UUID,
-    lease_until TIMESTAMPTZ,
-    sent_at TIMESTAMPTZ,
-    result_cd VARCHAR(40),
-    created_by VARCHAR(100) NOT NULL,
-    updated_by VARCHAR(100),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    del_at TIMESTAMPTZ,
-    UNIQUE(mbr_acct_idx,dedup_key),
-    FOREIGN KEY (wrk_todo_rmd_idx,mbr_acct_idx) REFERENCES tb_wrk_todo_rmd(wrk_todo_rmd_idx,mbr_acct_idx)
-);
-CREATE INDEX IF NOT EXISTS idx_wrk_ntf_dlvr_due ON tb_wrk_ntf_dlvr(next_try_at,wrk_ntf_dlvr_idx) WHERE sts IN ('PENDING','RETRY');
-CREATE INDEX IF NOT EXISTS idx_wrk_ntf_dlvr_owner ON tb_wrk_ntf_dlvr(mbr_acct_idx,created_at DESC);
-COMMENT ON TABLE tb_wrk_ntf_stg IS '본인 메일 알림 설정과 수신 주소 확인';
-COMMENT ON TABLE tb_wrk_todo_rmd IS '최하위 TODO 지정 시각 알림 예약';
-COMMENT ON TABLE tb_wrk_ntf_dlvr IS '메일 발송 회차·시도·결과 이력, 본문과 확인 코드는 저장하지 않음';
-
--- 알림 설정·예약·발송 이력의 컬럼 의미를 기록한다.
-COMMENT ON COLUMN tb_wrk_ntf_stg.wrk_ntf_stg_idx IS '알림 설정 PK';
-COMMENT ON COLUMN tb_wrk_ntf_stg.wrk_ntf_stg_uuid IS '알림 설정 UUID (외부 노출)';
-COMMENT ON COLUMN tb_wrk_ntf_stg.mbr_acct_idx IS '소유 회원 계정 PK';
-COMMENT ON COLUMN tb_wrk_ntf_stg.rcpt_email IS '본인 수신 주소';
-COMMENT ON COLUMN tb_wrk_ntf_stg.vrfd_at IS '수신 주소 확인 완료 시각';
-COMMENT ON COLUMN tb_wrk_ntf_stg.vrfy_hash IS '수신 확인 코드 해시';
-COMMENT ON COLUMN tb_wrk_ntf_stg.vrfy_expires_at IS '수신 확인 코드 만료 시각';
-COMMENT ON COLUMN tb_wrk_ntf_stg.vrfy_sent_at IS '최근 수신 확인 메일 요청 시각';
-COMMENT ON COLUMN tb_wrk_ntf_stg.vrfy_tries IS '현재 확인 코드의 실패 횟수';
-COMMENT ON COLUMN tb_wrk_ntf_stg.vrfy_window_at IS '확인 메일 발급 제한 구간 시작 시각';
-COMMENT ON COLUMN tb_wrk_ntf_stg.vrfy_count IS '제한 구간 내 확인 메일 발급 횟수';
-COMMENT ON COLUMN tb_wrk_ntf_stg.dgst_enabled IS '정기 요약 활성 여부';
-COMMENT ON COLUMN tb_wrk_ntf_stg.rmd_enabled IS '개별 알림 활성 여부';
-COMMENT ON COLUMN tb_wrk_ntf_stg.tm_zone IS 'IANA 시간대';
-COMMENT ON COLUMN tb_wrk_ntf_stg.dgst_time IS '현지 요약 시각 HH:mm';
-COMMENT ON COLUMN tb_wrk_ntf_stg.dgst_cycle IS '요약 주기 DAILY 또는 WEEKDAYS';
-COMMENT ON COLUMN tb_wrk_ntf_stg.next_dgst_at IS '다음 정기 요약 발송 예정 시각';
-COMMENT ON COLUMN tb_wrk_ntf_stg.ver IS '설정 변경 버전';
-COMMENT ON COLUMN tb_wrk_ntf_stg.created_by IS '생성자 로그인 ID';
-COMMENT ON COLUMN tb_wrk_ntf_stg.updated_by IS '수정자 로그인 ID';
-COMMENT ON COLUMN tb_wrk_ntf_stg.created_at IS '생성 일시';
-COMMENT ON COLUMN tb_wrk_ntf_stg.updated_at IS '수정 일시';
-COMMENT ON COLUMN tb_wrk_ntf_stg.del_at IS '삭제 일시';
-COMMENT ON COLUMN tb_wrk_todo_rmd.wrk_todo_rmd_idx IS 'TODO 알림 예약 PK';
-COMMENT ON COLUMN tb_wrk_todo_rmd.wrk_todo_rmd_uuid IS 'TODO 알림 예약 UUID (외부 노출)';
-COMMENT ON COLUMN tb_wrk_todo_rmd.mbr_acct_idx IS '소유 회원 계정 PK';
-COMMENT ON COLUMN tb_wrk_todo_rmd.wrk_todo_idx IS '알림 대상 TODO PK';
-COMMENT ON COLUMN tb_wrk_todo_rmd.send_at IS '개별 알림 지정 시각';
-COMMENT ON COLUMN tb_wrk_todo_rmd.enabled IS '예약 활성 여부';
-COMMENT ON COLUMN tb_wrk_todo_rmd.ver IS '설정 변경 버전';
-COMMENT ON COLUMN tb_wrk_todo_rmd.strt_dt IS '예약 동기화용 TODO 시작일 스냅샷';
-COMMENT ON COLUMN tb_wrk_todo_rmd.due_dt IS '예약 동기화용 TODO 마감일 스냅샷';
-COMMENT ON COLUMN tb_wrk_todo_rmd.created_by IS '생성자 로그인 ID';
-COMMENT ON COLUMN tb_wrk_todo_rmd.updated_by IS '수정자 로그인 ID';
-COMMENT ON COLUMN tb_wrk_todo_rmd.created_at IS '생성 일시';
-COMMENT ON COLUMN tb_wrk_todo_rmd.updated_at IS '수정 일시';
-COMMENT ON COLUMN tb_wrk_todo_rmd.del_at IS '삭제 일시';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.wrk_ntf_dlvr_idx IS '메일 발송 회차 PK';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.wrk_ntf_dlvr_uuid IS '메일 발송 회차 UUID (외부 노출)';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.mbr_acct_idx IS '소유 회원 계정 PK';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.wrk_todo_rmd_idx IS '개별 알림 예약 PK, 요약은 NULL';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.kind IS '발송 종류 DIGEST 또는 REMINDER';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.dedup_key IS '계정 내 중복 발송 방지 키';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.stg_ver IS '발송 예약 당시 알림 설정 버전';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.rmd_ver IS '발송 예약 당시 개별 알림 버전';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.due_at IS '최초 발송 예정 시각';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.next_try_at IS '다음 발송 시도 시각';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.sts IS '발송 상태 PENDING CLAIMED SENDING SENT RETRY FAILED CANCELLED UNKNOWN';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.attempts IS '발송 시도 횟수';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.claim_token IS '작업자 점유 토큰';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.lease_until IS '작업자 점유 만료 시각';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.sent_at IS '발송 성공 시각';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.result_cd IS '실패 또는 취소 사유 코드, 메일 본문은 저장하지 않음';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.created_by IS '생성자 로그인 ID';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.updated_by IS '수정자 로그인 ID';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.created_at IS '생성 일시';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.updated_at IS '수정 일시';
-COMMENT ON COLUMN tb_wrk_ntf_dlvr.del_at IS '삭제 일시';
-
--- 사용자별 생활 카테고리를 업무와 독립적으로 저장한다.
-CREATE TABLE IF NOT EXISTS tb_lf_todo_cat (
-    lf_todo_cat_idx BIGSERIAL PRIMARY KEY,
-    lf_todo_cat_uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
-    mbr_acct_idx BIGINT NOT NULL REFERENCES tb_mbr_acct(mbr_acct_idx),
-    nm VARCHAR(50) NOT NULL CHECK (length(btrim(nm)) > 0),
-    created_by VARCHAR(100) NOT NULL,
-    updated_by VARCHAR(100),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    del_at TIMESTAMPTZ,
-    UNIQUE (lf_todo_cat_idx, mbr_acct_idx)
-);
-
--- 같은 사용자의 활성 카테고리는 대소문자 구분 없이 유일하다.
-CREATE UNIQUE INDEX IF NOT EXISTS ux_lf_todo_cat_owner_name ON tb_lf_todo_cat (mbr_acct_idx, lower(nm)) WHERE del_at IS NULL;
-
--- 일상 할 일은 제목만 필수이며 업무·트리·메일과 관계를 갖지 않는다.
-CREATE TABLE IF NOT EXISTS tb_lf_todo (
-    lf_todo_idx BIGSERIAL PRIMARY KEY,
-    lf_todo_uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
-    mbr_acct_idx BIGINT NOT NULL REFERENCES tb_mbr_acct(mbr_acct_idx),
-    lf_todo_cat_idx BIGINT,
-    ttl VARCHAR(200) NOT NULL CHECK (length(btrim(ttl)) > 0),
-    memo VARCHAR(4000),
-    due_dt DATE,
-    cmpl_at TIMESTAMPTZ,
-    created_by VARCHAR(100) NOT NULL,
-    updated_by VARCHAR(100),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    del_at TIMESTAMPTZ,
-    CONSTRAINT fk_lf_todo_owned_category FOREIGN KEY (lf_todo_cat_idx, mbr_acct_idx)
-        REFERENCES tb_lf_todo_cat(lf_todo_cat_idx, mbr_acct_idx)
-);
-
--- 본인의 활성 할 일을 날짜·카테고리 조건으로 조회한다.
-CREATE INDEX IF NOT EXISTS idx_lf_todo_owner_date ON tb_lf_todo (mbr_acct_idx, due_dt, lf_todo_idx) WHERE del_at IS NULL;
-CREATE INDEX IF NOT EXISTS idx_lf_todo_owner_category ON tb_lf_todo (mbr_acct_idx, lf_todo_cat_idx) WHERE del_at IS NULL;
-
--- 각 필드의 생활 도메인 의미와 완료 시각 정책을 기록한다.
-COMMENT ON TABLE tb_lf_todo_cat IS '사용자별 생활 카테고리';
-COMMENT ON COLUMN tb_lf_todo_cat.lf_todo_cat_idx IS '생활 카테고리 PK';
-COMMENT ON COLUMN tb_lf_todo_cat.lf_todo_cat_uuid IS '생활 카테고리 외부 UUID';
-COMMENT ON COLUMN tb_lf_todo_cat.mbr_acct_idx IS '소유 회원 계정 PK';
-COMMENT ON COLUMN tb_lf_todo_cat.nm IS '카테고리 이름';
-COMMENT ON COLUMN tb_lf_todo_cat.created_by IS '생성자 로그인 ID';
-COMMENT ON COLUMN tb_lf_todo_cat.updated_by IS '수정자 로그인 ID';
-COMMENT ON COLUMN tb_lf_todo_cat.created_at IS '생성 일시';
-COMMENT ON COLUMN tb_lf_todo_cat.updated_at IS '수정 일시';
-COMMENT ON COLUMN tb_lf_todo_cat.del_at IS '삭제 일시';
-COMMENT ON TABLE tb_lf_todo IS '업무와 독립된 일상 할 일';
-COMMENT ON COLUMN tb_lf_todo.lf_todo_idx IS '일상 할 일 PK';
-COMMENT ON COLUMN tb_lf_todo.lf_todo_uuid IS '일상 할 일 외부 UUID';
-COMMENT ON COLUMN tb_lf_todo.mbr_acct_idx IS '소유 회원 계정 PK';
-COMMENT ON COLUMN tb_lf_todo.lf_todo_cat_idx IS '생활 카테고리 PK, 미분류는 NULL';
-COMMENT ON COLUMN tb_lf_todo.ttl IS '일상 할 일 제목';
-COMMENT ON COLUMN tb_lf_todo.memo IS '선택 메모';
-COMMENT ON COLUMN tb_lf_todo.due_dt IS '선택 일정 날짜';
-COMMENT ON COLUMN tb_lf_todo.cmpl_at IS '완료 시각, 미완료·완료 취소는 NULL';
-COMMENT ON COLUMN tb_lf_todo.created_by IS '생성자 로그인 ID';
-COMMENT ON COLUMN tb_lf_todo.updated_by IS '수정자 로그인 ID';
-COMMENT ON COLUMN tb_lf_todo.created_at IS '생성 일시';
-COMMENT ON COLUMN tb_lf_todo.updated_at IS '수정 일시';
-COMMENT ON COLUMN tb_lf_todo.del_at IS '삭제 일시';
-
--- 매일 반복 항목의 시작일과 마지막 체크 가능 날짜를 보존한다.
-CREATE TABLE IF NOT EXISTS tb_lf_daily (
-    lf_daily_idx BIGSERIAL PRIMARY KEY,
-    lf_daily_uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
-    mbr_acct_idx BIGINT NOT NULL REFERENCES tb_mbr_acct(mbr_acct_idx),
-    ttl VARCHAR(200) NOT NULL CHECK (length(btrim(ttl)) > 0),
-    start_dt DATE NOT NULL,
-    end_dt DATE CHECK (end_dt IS NULL OR end_dt >= start_dt),
-    created_by VARCHAR(100) NOT NULL,
-    updated_by VARCHAR(100),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    del_at TIMESTAMPTZ,
-    UNIQUE (lf_daily_idx, mbr_acct_idx)
-);
-
--- 항목·현지 날짜당 완료 기록을 하나만 저장하며 취소는 del_at으로 구분한다.
-CREATE TABLE IF NOT EXISTS tb_lf_daily_check (
-    lf_daily_check_idx BIGSERIAL PRIMARY KEY,
-    lf_daily_check_uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
-    lf_daily_idx BIGINT NOT NULL,
-    mbr_acct_idx BIGINT NOT NULL,
-    check_dt DATE NOT NULL,
-    created_by VARCHAR(100) NOT NULL,
-    updated_by VARCHAR(100),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    del_at TIMESTAMPTZ,
-    UNIQUE (lf_daily_idx, check_dt),
-    FOREIGN KEY (lf_daily_idx, mbr_acct_idx) REFERENCES tb_lf_daily(lf_daily_idx, mbr_acct_idx)
-);
-
--- 소유자의 월별 항목과 완료 기록 조회를 지원한다.
-CREATE INDEX IF NOT EXISTS idx_lf_daily_owner ON tb_lf_daily (mbr_acct_idx, start_dt) WHERE del_at IS NULL;
-CREATE INDEX IF NOT EXISTS idx_lf_daily_check_owner_date ON tb_lf_daily_check (mbr_acct_idx, check_dt) WHERE del_at IS NULL;
-
--- 날짜는 현지 달력 날짜이며 종료일 당일까지 체크할 수 있다.
-COMMENT ON TABLE tb_lf_daily IS '매일 반복하는 일상 체크 항목';
-COMMENT ON COLUMN tb_lf_daily.start_dt IS '반복 시작 날짜';
-COMMENT ON COLUMN tb_lf_daily.end_dt IS '마지막 체크 가능 날짜, NULL은 반복 중';
-COMMENT ON TABLE tb_lf_daily_check IS '항목별 날짜별 완료 기록';
-COMMENT ON COLUMN tb_lf_daily_check.check_dt IS '사용자 시간대의 현지 날짜';
-COMMENT ON COLUMN tb_lf_daily_check.del_at IS 'NULL은 완료, 값이 있으면 완료 취소';
-
 -- 프로필 빠른 메모와 분리된 개인 폴더를 만든다.
 CREATE TABLE IF NOT EXISTS tb_note_fldr (
     note_fldr_idx BIGSERIAL PRIMARY KEY,
@@ -784,7 +456,6 @@ CREATE TABLE IF NOT EXISTS tb_note (
     note_uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
     mbr_acct_idx BIGINT NOT NULL REFERENCES tb_mbr_acct(mbr_acct_idx),
     note_fldr_idx BIGINT,
-    work_unit_idx BIGINT,
     ttl VARCHAR(200) NOT NULL DEFAULT '',
     body TEXT NOT NULL DEFAULT '',
     code TEXT,
@@ -798,8 +469,6 @@ CREATE TABLE IF NOT EXISTS tb_note (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     del_at TIMESTAMPTZ,
-    FOREIGN KEY (work_unit_idx, mbr_acct_idx) REFERENCES tb_work_unit(work_unit_idx, mbr_acct_idx)
-        ON DELETE SET NULL (work_unit_idx),
     FOREIGN KEY (note_fldr_idx, mbr_acct_idx) REFERENCES tb_note_fldr(note_fldr_idx, mbr_acct_idx)
 );
 
@@ -811,5 +480,310 @@ COMMENT ON TABLE tb_note IS '개인 메모';
 COMMENT ON TABLE tb_note_fldr IS '개인 메모 폴더';
 COMMENT ON COLUMN tb_note.rev IS '수정 및 휴지통 전환 시 증가하는 버전';
 COMMENT ON COLUMN tb_note.del_at IS '휴지통으로 이동한 시각, 복원 시 NULL';
+
+-- 공지사항과 조회 인덱스를 생성한다.
+CREATE TABLE IF NOT EXISTS tb_ntc (
+    ntc_idx BIGSERIAL PRIMARY KEY,
+    ntc_uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+    ttl VARCHAR(300) NOT NULL,
+    cntnt TEXT NOT NULL,
+    view_cnt INT NOT NULL DEFAULT 0,
+    created_by VARCHAR(100) NOT NULL,
+    updated_by VARCHAR(100),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    del_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_ntc_created_at ON tb_ntc (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ntc_del_at_created_at ON tb_ntc (del_at, created_at DESC);
+
+-- 운동 회차을 저장한다.
+CREATE TABLE tb_wkt_sess (
+    wkt_sess_idx BIGSERIAL PRIMARY KEY,
+    wkt_sess_uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+    mbr_acct_idx BIGINT NOT NULL REFERENCES tb_mbr_acct(mbr_acct_idx),
+    wkt_dt DATE NOT NULL,
+    sess_no INT NOT NULL CHECK (sess_no > 0),
+    cond_memo TEXT,
+    memo TEXT,
+    next_memo TEXT,
+    created_by VARCHAR(100) NOT NULL,
+    updated_by VARCHAR(100),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    del_at TIMESTAMPTZ,
+    UNIQUE (wkt_sess_idx, mbr_acct_idx)
+);
+
+-- 같은 날의 여러 회차를 구분하고 삭제된 번호의 재사용을 허용한다.
+CREATE UNIQUE INDEX ux_wkt_sess_day ON tb_wkt_sess (mbr_acct_idx, wkt_dt, sess_no) WHERE del_at IS NULL;
+
+-- 운동 회차의 항목과 단위를 명시한다.
+COMMENT ON TABLE tb_wkt_sess IS '운동 회차';
+COMMENT ON COLUMN tb_wkt_sess.wkt_sess_idx IS '운동 회차 PK';
+COMMENT ON COLUMN tb_wkt_sess.wkt_sess_uuid IS '운동 회차 UUID';
+COMMENT ON COLUMN tb_wkt_sess.mbr_acct_idx IS '소유 계정 PK';
+COMMENT ON COLUMN tb_wkt_sess.wkt_dt IS '운동일';
+COMMENT ON COLUMN tb_wkt_sess.sess_no IS '당일 회차 번호';
+COMMENT ON COLUMN tb_wkt_sess.cond_memo IS '컨디션과 통증 메모';
+COMMENT ON COLUMN tb_wkt_sess.memo IS '운동 메모';
+COMMENT ON COLUMN tb_wkt_sess.next_memo IS '다음 운동 계획';
+COMMENT ON COLUMN tb_wkt_sess.created_by IS '생성자 로그인 ID';
+COMMENT ON COLUMN tb_wkt_sess.updated_by IS '수정자 로그인 ID';
+COMMENT ON COLUMN tb_wkt_sess.created_at IS '생성 일시';
+COMMENT ON COLUMN tb_wkt_sess.updated_at IS '수정 일시';
+COMMENT ON COLUMN tb_wkt_sess.del_at IS '삭제 일시';
+
+-- 회차별 수행 종목을 저장한다.
+CREATE TABLE tb_wkt_ex (
+    wkt_ex_idx BIGSERIAL PRIMARY KEY,
+    wkt_ex_uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+    mbr_acct_idx BIGINT NOT NULL REFERENCES tb_mbr_acct(mbr_acct_idx),
+    wkt_sess_idx BIGINT NOT NULL,
+    sort_ord INT NOT NULL CHECK (sort_ord > 0),
+    ex_nm VARCHAR(100) NOT NULL CHECK (btrim(ex_nm) <> ''),
+    eqp_nm VARCHAR(100),
+    part_cd VARCHAR(30),
+    kind_cd VARCHAR(20) NOT NULL CHECK (kind_cd IN ('STRENGTH', 'CARDIO')),
+    dur_sec INT CHECK (dur_sec > 0),
+    dist_km NUMERIC(8,3) CHECK (dist_km > 0 AND dist_km <> 'NaN'::numeric),
+    created_by VARCHAR(100) NOT NULL,
+    updated_by VARCHAR(100),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    del_at TIMESTAMPTZ,
+    FOREIGN KEY (wkt_sess_idx, mbr_acct_idx) REFERENCES tb_wkt_sess(wkt_sess_idx, mbr_acct_idx),
+    UNIQUE (wkt_ex_idx, mbr_acct_idx, kind_cd),
+    CHECK ((kind_cd = 'CARDIO' AND dur_sec IS NOT NULL) OR (kind_cd = 'STRENGTH' AND dist_km IS NULL))
+);
+
+-- 활성 종목의 수행 순서 중복을 차단한다.
+CREATE UNIQUE INDEX ux_wkt_ex_ord ON tb_wkt_ex (wkt_sess_idx, sort_ord) WHERE del_at IS NULL;
+
+-- 회차별 수행 종목의 항목과 단위를 명시한다.
+COMMENT ON TABLE tb_wkt_ex IS '회차별 수행 종목';
+COMMENT ON COLUMN tb_wkt_ex.wkt_ex_idx IS '회차별 수행 종목 PK';
+COMMENT ON COLUMN tb_wkt_ex.wkt_ex_uuid IS '회차별 수행 종목 UUID';
+COMMENT ON COLUMN tb_wkt_ex.mbr_acct_idx IS '소유 계정 PK';
+COMMENT ON COLUMN tb_wkt_ex.wkt_sess_idx IS '운동 회차 PK';
+COMMENT ON COLUMN tb_wkt_ex.sort_ord IS '회차 내 수행 순서';
+COMMENT ON COLUMN tb_wkt_ex.ex_nm IS '운동 종목명';
+COMMENT ON COLUMN tb_wkt_ex.eqp_nm IS '기구명';
+COMMENT ON COLUMN tb_wkt_ex.part_cd IS '주 운동 부위 코드, 미분류는 NULL';
+COMMENT ON COLUMN tb_wkt_ex.kind_cd IS '운동 종류 STRENGTH 근력, CARDIO 유산소';
+COMMENT ON COLUMN tb_wkt_ex.dur_sec IS '수행 시간(초)';
+COMMENT ON COLUMN tb_wkt_ex.dist_km IS '이동 거리(km)';
+COMMENT ON COLUMN tb_wkt_ex.created_by IS '생성자 로그인 ID';
+COMMENT ON COLUMN tb_wkt_ex.updated_by IS '수정자 로그인 ID';
+COMMENT ON COLUMN tb_wkt_ex.created_at IS '생성 일시';
+COMMENT ON COLUMN tb_wkt_ex.updated_at IS '수정 일시';
+COMMENT ON COLUMN tb_wkt_ex.del_at IS '삭제 일시';
+
+-- 근력 운동 세트를 저장한다.
+CREATE TABLE tb_wkt_set (
+    wkt_set_idx BIGSERIAL PRIMARY KEY,
+    wkt_set_uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+    mbr_acct_idx BIGINT NOT NULL REFERENCES tb_mbr_acct(mbr_acct_idx),
+    wkt_ex_idx BIGINT NOT NULL,
+    kind_cd VARCHAR(20) NOT NULL DEFAULT 'STRENGTH' CHECK (kind_cd = 'STRENGTH'),
+    set_no INT NOT NULL CHECK (set_no > 0),
+    wt_cd VARCHAR(20) NOT NULL CHECK (wt_cd IN ('TOTAL', 'PAIR', 'PER_HAND', 'BODY', 'ASSIST')),
+    wt_kg NUMERIC(7,2) CHECK (wt_kg >= 0 AND wt_kg <> 'NaN'::numeric),
+    reps INT CHECK (reps > 0),
+    created_by VARCHAR(100) NOT NULL,
+    updated_by VARCHAR(100),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    del_at TIMESTAMPTZ,
+    FOREIGN KEY (wkt_ex_idx, mbr_acct_idx, kind_cd) REFERENCES tb_wkt_ex(wkt_ex_idx, mbr_acct_idx, kind_cd),
+    CHECK (wt_cd <> 'BODY' OR wt_kg IS NULL)
+);
+
+-- 활성 세트의 번호 중복을 차단한다.
+CREATE UNIQUE INDEX ux_wkt_set_no ON tb_wkt_set (wkt_ex_idx, set_no) WHERE del_at IS NULL;
+
+-- 근력 운동 세트의 항목과 단위를 명시한다.
+COMMENT ON TABLE tb_wkt_set IS '근력 운동 세트';
+COMMENT ON COLUMN tb_wkt_set.wkt_set_idx IS '근력 운동 세트 PK';
+COMMENT ON COLUMN tb_wkt_set.wkt_set_uuid IS '근력 운동 세트 UUID';
+COMMENT ON COLUMN tb_wkt_set.mbr_acct_idx IS '소유 계정 PK';
+COMMENT ON COLUMN tb_wkt_set.wkt_ex_idx IS '수행 종목 PK';
+COMMENT ON COLUMN tb_wkt_set.kind_cd IS '유산소 종목에 세트를 연결하지 못하도록 복합 외래 키에 사용하는 고정값';
+COMMENT ON COLUMN tb_wkt_set.set_no IS '종목 내 세트 번호';
+COMMENT ON COLUMN tb_wkt_set.wt_cd IS '중량 기준 TOTAL 전체, PAIR 양손 동시 한 손 기준, PER_HAND 한 손 방식 미상, BODY 맨몸, ASSIST 보조';
+COMMENT ON COLUMN tb_wkt_set.wt_kg IS '표시 중량(kg), 미확인과 맨몸은 NULL';
+COMMENT ON COLUMN tb_wkt_set.reps IS '반복 횟수, 미확인은 NULL';
+COMMENT ON COLUMN tb_wkt_set.created_by IS '생성자 로그인 ID';
+COMMENT ON COLUMN tb_wkt_set.updated_by IS '수정자 로그인 ID';
+COMMENT ON COLUMN tb_wkt_set.created_at IS '생성 일시';
+COMMENT ON COLUMN tb_wkt_set.updated_at IS '수정 일시';
+COMMENT ON COLUMN tb_wkt_set.del_at IS '삭제 일시';
+
+-- 인바디 측정 이력을 저장한다.
+CREATE TABLE tb_wkt_ib (
+    wkt_ib_idx BIGSERIAL PRIMARY KEY,
+    wkt_ib_uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+    mbr_acct_idx BIGINT NOT NULL REFERENCES tb_mbr_acct(mbr_acct_idx),
+    msr_dt DATE NOT NULL,
+    msr_at TIMESTAMPTZ,
+    dev_nm VARCHAR(100),
+    cond_cd VARCHAR(20) NOT NULL DEFAULT 'UNKNOWN' CHECK (cond_cd IN ('BEFORE', 'AFTER', 'UNKNOWN')),
+    memo TEXT,
+    wt_kg NUMERIC(6,2) CHECK (wt_kg > 0 AND wt_kg <> 'NaN'::numeric),
+    smm_kg NUMERIC(6,2) CHECK (smm_kg >= 0 AND smm_kg <> 'NaN'::numeric),
+    fat_kg NUMERIC(6,2) CHECK (fat_kg >= 0 AND fat_kg <> 'NaN'::numeric),
+    pbf_pct NUMERIC(5,2) CHECK (pbf_pct >= 0 AND pbf_pct <= 100),
+    bmi NUMERIC(5,2) CHECK (bmi > 0 AND bmi <> 'NaN'::numeric),
+    bmr_kcal INT CHECK (bmr_kcal > 0),
+    vfl INT CHECK (vfl >= 0),
+    score INT CHECK (score >= 0),
+    whr NUMERIC(5,3) CHECK (whr >= 0 AND whr <> 'NaN'::numeric),
+    created_by VARCHAR(100) NOT NULL,
+    updated_by VARCHAR(100),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    del_at TIMESTAMPTZ,
+    CHECK (num_nonnulls(wt_kg, smm_kg, fat_kg, pbf_pct, bmi, bmr_kcal, vfl, score, whr) > 0)
+);
+
+-- 같은 날 재측정을 허용하고 계정별 최근 측정값을 조회한다.
+CREATE INDEX ix_wkt_ib_day ON tb_wkt_ib (mbr_acct_idx, msr_dt DESC, msr_at DESC NULLS LAST, wkt_ib_idx DESC) WHERE del_at IS NULL;
+
+-- 인바디 측정 이력의 항목과 단위를 명시한다.
+COMMENT ON TABLE tb_wkt_ib IS '인바디 측정 이력';
+COMMENT ON COLUMN tb_wkt_ib.wkt_ib_idx IS '인바디 측정 이력 PK';
+COMMENT ON COLUMN tb_wkt_ib.wkt_ib_uuid IS '인바디 측정 이력 UUID';
+COMMENT ON COLUMN tb_wkt_ib.mbr_acct_idx IS '소유 계정 PK';
+COMMENT ON COLUMN tb_wkt_ib.msr_dt IS '측정지 기준 측정일';
+COMMENT ON COLUMN tb_wkt_ib.msr_at IS '측정 일시, 시각 미상은 NULL';
+COMMENT ON COLUMN tb_wkt_ib.dev_nm IS '측정 기기명';
+COMMENT ON COLUMN tb_wkt_ib.cond_cd IS '측정 조건 BEFORE 운동 전, AFTER 운동 후, UNKNOWN 미상';
+COMMENT ON COLUMN tb_wkt_ib.memo IS '측정 메모';
+COMMENT ON COLUMN tb_wkt_ib.wt_kg IS '체중(kg)';
+COMMENT ON COLUMN tb_wkt_ib.smm_kg IS '골격근량(kg)';
+COMMENT ON COLUMN tb_wkt_ib.fat_kg IS '체지방량(kg)';
+COMMENT ON COLUMN tb_wkt_ib.pbf_pct IS '체지방률(%)';
+COMMENT ON COLUMN tb_wkt_ib.bmi IS '체질량지수(kg/m²)';
+COMMENT ON COLUMN tb_wkt_ib.bmr_kcal IS '기초대사량(kcal/일)';
+COMMENT ON COLUMN tb_wkt_ib.vfl IS '내장지방 레벨';
+COMMENT ON COLUMN tb_wkt_ib.score IS '인바디 점수';
+COMMENT ON COLUMN tb_wkt_ib.whr IS '허리와 엉덩이 둘레 비율';
+COMMENT ON COLUMN tb_wkt_ib.created_by IS '생성자 로그인 ID';
+COMMENT ON COLUMN tb_wkt_ib.updated_by IS '수정자 로그인 ID';
+COMMENT ON COLUMN tb_wkt_ib.created_at IS '생성 일시';
+COMMENT ON COLUMN tb_wkt_ib.updated_at IS '수정 일시';
+COMMENT ON COLUMN tb_wkt_ib.del_at IS '삭제 일시';
+
+-- 공통 운동 분류를 저장한다.
+CREATE TABLE IF NOT EXISTS tb_wkt_cat (
+    wkt_cat_idx BIGSERIAL PRIMARY KEY,
+    wkt_cat_uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+    cat_cd VARCHAR(30) NOT NULL UNIQUE,
+    cat_nm VARCHAR(30) NOT NULL,
+    sort_ord INT NOT NULL CHECK (sort_ord > 0),
+    created_by VARCHAR(100) NOT NULL,
+    updated_by VARCHAR(100),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    del_at TIMESTAMPTZ
+);
+
+-- 공통 운동 분류의 식별자와 노출 기준을 설명한다.
+COMMENT ON TABLE tb_wkt_cat IS '공통 운동 분류';
+COMMENT ON COLUMN tb_wkt_cat.wkt_cat_idx IS '공통 운동 분류 PK';
+COMMENT ON COLUMN tb_wkt_cat.wkt_cat_uuid IS '공통 운동 분류 UUID';
+COMMENT ON COLUMN tb_wkt_cat.cat_cd IS '분류 코드';
+COMMENT ON COLUMN tb_wkt_cat.cat_nm IS '분류명';
+COMMENT ON COLUMN tb_wkt_cat.sort_ord IS '표시 순서';
+COMMENT ON COLUMN tb_wkt_cat.created_by IS '생성자 로그인 ID';
+COMMENT ON COLUMN tb_wkt_cat.updated_by IS '수정자 로그인 ID';
+COMMENT ON COLUMN tb_wkt_cat.created_at IS '생성 일시';
+COMMENT ON COLUMN tb_wkt_cat.updated_at IS '수정 일시';
+COMMENT ON COLUMN tb_wkt_cat.del_at IS '삭제 일시';
+
+-- 공통 운동 종목을 저장한다.
+CREATE TABLE IF NOT EXISTS tb_wkt_ex_mst (
+    wkt_ex_mst_idx BIGSERIAL PRIMARY KEY,
+    wkt_ex_mst_uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+    wkt_cat_idx BIGINT NOT NULL REFERENCES tb_wkt_cat(wkt_cat_idx),
+    ex_nm VARCHAR(100) NOT NULL UNIQUE,
+    icon_key VARCHAR(60) NOT NULL UNIQUE CHECK (icon_key ~ '^[a-z][a-z0-9-]*$'),
+    kind_cd VARCHAR(20) NOT NULL CHECK (kind_cd IN ('STRENGTH', 'CARDIO')),
+    wt_cd VARCHAR(20) CHECK ((kind_cd = 'CARDIO' AND wt_cd IS NULL) OR
+        (kind_cd = 'STRENGTH' AND wt_cd IS NOT NULL AND wt_cd IN ('TOTAL','BODY','PAIR','PER_HAND','ASSIST'))),
+    sort_ord INT NOT NULL CHECK (sort_ord > 0),
+    created_by VARCHAR(100) NOT NULL,
+    updated_by VARCHAR(100),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    del_at TIMESTAMPTZ
+);
+
+-- 공통 운동 종목의 식별자와 노출 기준을 설명한다.
+COMMENT ON TABLE tb_wkt_ex_mst IS '공통 운동 종목';
+COMMENT ON COLUMN tb_wkt_ex_mst.wkt_ex_mst_idx IS '공통 운동 종목 PK';
+COMMENT ON COLUMN tb_wkt_ex_mst.wkt_ex_mst_uuid IS '공통 운동 종목 UUID';
+COMMENT ON COLUMN tb_wkt_ex_mst.wkt_cat_idx IS '운동 분류 PK';
+COMMENT ON COLUMN tb_wkt_ex_mst.ex_nm IS '기본 종목명';
+COMMENT ON COLUMN tb_wkt_ex_mst.icon_key IS 'SVG 심볼 키';
+COMMENT ON COLUMN tb_wkt_ex_mst.kind_cd IS '근력 또는 유산소';
+COMMENT ON COLUMN tb_wkt_ex_mst.wt_cd IS '근력 운동 기본 중량 기준';
+COMMENT ON COLUMN tb_wkt_ex_mst.sort_ord IS '표시 순서';
+COMMENT ON COLUMN tb_wkt_ex_mst.created_by IS '생성자 로그인 ID';
+COMMENT ON COLUMN tb_wkt_ex_mst.updated_by IS '수정자 로그인 ID';
+COMMENT ON COLUMN tb_wkt_ex_mst.created_at IS '생성 일시';
+COMMENT ON COLUMN tb_wkt_ex_mst.updated_at IS '수정 일시';
+COMMENT ON COLUMN tb_wkt_ex_mst.del_at IS '삭제 일시';
+
+-- 분류별 활성 종목을 정해진 순서로 나열한다.
+CREATE INDEX IF NOT EXISTS ix_wkt_ex_mst_cat_ord ON tb_wkt_ex_mst(wkt_cat_idx, sort_ord) WHERE del_at IS NULL;
+
+-- 이미 등록된 분류의 변경 사항은 보존한다.
+INSERT INTO tb_wkt_cat (cat_cd, cat_nm, sort_ord, created_by) VALUES
+    ('chest', '가슴', 1, 'system'),
+    ('back', '등', 2, 'system'),
+    ('shoulders', '어깨', 3, 'system'),
+    ('arms', '팔', 4, 'system'),
+    ('legs', '하체', 5, 'system'),
+    ('core', '복근', 6, 'system'),
+    ('cardio', '유산소', 7, 'system')
+ON CONFLICT (cat_cd) DO NOTHING;
+
+-- 종목명·아이콘 키는 고정하고 분류의 내부 키는 설치 환경에서 찾는다.
+INSERT INTO tb_wkt_ex_mst (wkt_cat_idx, ex_nm, icon_key, kind_cd, wt_cd, sort_ord, created_by)
+SELECT c.wkt_cat_idx, v.ex_nm, v.icon_key, v.kind_cd, v.wt_cd, v.sort_ord, 'system'
+FROM (VALUES
+    ('chest', '벤치프레스', 'bench', 'STRENGTH', 'TOTAL', 1),
+    ('chest', '체스트 프레스', 'chest-press', 'STRENGTH', 'TOTAL', 2),
+    ('chest', '덤벨 벤치프레스', 'dumbbell-bench', 'STRENGTH', 'PER_HAND', 3),
+    ('chest', '푸시업', 'push-up', 'STRENGTH', 'BODY', 4),
+    ('back', '랫풀다운', 'lat-pulldown', 'STRENGTH', 'TOTAL', 1),
+    ('back', '시티드 로우', 'seated-row', 'STRENGTH', 'TOTAL', 2),
+    ('back', '풀업', 'pull-up', 'STRENGTH', 'BODY', 3),
+    ('back', '보조 풀업', 'assisted-pull-up', 'STRENGTH', 'ASSIST', 4),
+    ('back', '바벨 로우', 'barbell-row', 'STRENGTH', 'TOTAL', 5),
+    ('shoulders', '숄더 프레스', 'shoulder-press', 'STRENGTH', 'TOTAL', 1),
+    ('shoulders', '사이드 레터럴 레이즈', 'lateral-raise', 'STRENGTH', 'PER_HAND', 2),
+    ('shoulders', '프런트 레이즈', 'front-raise', 'STRENGTH', 'PER_HAND', 3),
+    ('arms', '덤벨 컬', 'curl', 'STRENGTH', 'PER_HAND', 1),
+    ('arms', '해머 컬', 'hammer-curl', 'STRENGTH', 'PER_HAND', 2),
+    ('arms', '트라이셉스 푸시다운', 'pushdown', 'STRENGTH', 'TOTAL', 3),
+    ('legs', '스쿼트', 'squat', 'STRENGTH', 'TOTAL', 1),
+    ('legs', '레그 프레스', 'leg-press', 'STRENGTH', 'TOTAL', 2),
+    ('legs', '레그 컬', 'leg-curl', 'STRENGTH', 'TOTAL', 3),
+    ('legs', '레그 익스텐션', 'leg-extension', 'STRENGTH', 'TOTAL', 4),
+    ('legs', '런지', 'lunge', 'STRENGTH', 'BODY', 5),
+    ('core', '크런치', 'crunch', 'STRENGTH', 'BODY', 1),
+    ('core', '플랭크', 'plank', 'STRENGTH', 'BODY', 2),
+    ('core', '레그 레이즈', 'leg-raise', 'STRENGTH', 'BODY', 3),
+    ('core', '플라잉 니', 'knee-raise', 'STRENGTH', 'BODY', 4),
+    ('cardio', '걷기', 'walk', 'CARDIO', NULL, 1),
+    ('cardio', '달리기', 'run', 'CARDIO', NULL, 2),
+    ('cardio', '사이클', 'cycle', 'CARDIO', NULL, 3),
+    ('cardio', '계단 오르기', 'stairs', 'CARDIO', NULL, 4)
+) AS v(cat_cd, ex_nm, icon_key, kind_cd, wt_cd, sort_ord)
+JOIN tb_wkt_cat c ON c.cat_cd = v.cat_cd
+ON CONFLICT (icon_key) DO NOTHING;
 
 COMMIT;
