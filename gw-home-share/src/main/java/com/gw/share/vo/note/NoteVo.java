@@ -8,7 +8,6 @@ import lombok.experimental.SuperBuilder;
 public class NoteVo extends BaseVo {
     private Long mbrAcctIdx;
     private Long noteFldrIdx;
-    private Long workUnitIdx;
     private String ttl;
     private String body;
     private String code;

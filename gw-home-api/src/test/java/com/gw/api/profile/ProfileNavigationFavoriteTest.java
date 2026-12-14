@@ -33,11 +33,11 @@ class ProfileNavigationFavoriteTest {
     void unknownFavoritesAreHiddenWithoutMutatingStoredData(String role) {
         when(accounts.getAccountByLoginId("tester")).thenReturn(AcctVo.builder().idx(7L).role(role).build());
         when(mapper.selectNavigationFavoritesByAccountIdx(7L)).thenReturn("""
-                ["/work/unknown", "/work/todos", "/unknown", "/admin/unknown", "/dashboard", "/admin/accounts"]
+                ["/work/todos", "/life/todos", "/workouts", "/unknown", "/admin/unknown", "/dashboard", "/admin/accounts"]
                 """);
         List<String> expected = role.equals("ADMIN")
-                ? List.of("/work/todos", "/dashboard", "/admin/accounts")
-                : List.of("/work/todos", "/dashboard");
+                ? List.of("/workouts", "/dashboard", "/admin/accounts")
+                : List.of("/workouts", "/dashboard");
         assertEquals(expected, service.getNavigationFavorites("tester").favoriteMenus());
         verify(mapper, never()).updateNavigationFavorites(anyLong(), anyString(), anyString());
     }
@@ -57,8 +57,8 @@ class ProfileNavigationFavoriteTest {
     void remainingFavoritesCanBeSavedInSelectedOrder() {
         when(accounts.getAccountByLoginId("tester")).thenReturn(AcctVo.builder().idx(7L).role("USER").build());
         when(mapper.selectProfileByAccountIdx(7L)).thenReturn(PrflVo.builder().idx(9L).build());
-        List<String> paths = List.of("/vault", "/work/todos", "/notices");
+        List<String> paths = List.of("/vault", "/workouts", "/notices");
         assertEquals(paths, service.saveNavigationFavorites("tester", new SaveNavigationFavoriteRequest(paths)).favoriteMenus());
-        verify(mapper).updateNavigationFavorites(7L, "[\"/vault\",\"/work/todos\",\"/notices\"]", "tester");
+        verify(mapper).updateNavigationFavorites(7L, "[\"/vault\",\"/workouts\",\"/notices\"]", "tester");
     }
 }

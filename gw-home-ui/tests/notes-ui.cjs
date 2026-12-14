@@ -7,17 +7,15 @@ const { randomUUID } = require('node:crypto')
 const { chromium } = require(path.resolve(process.argv[2]))
 const start = 'http://127.0.0.1:19218'
 const api = 'http://127.0.0.1:19217'
-const work = { work_unit_uuid: randomUUID(), title: '12월 DB 정기 점검', status: 'IN_PROGRESS', use_yn: 'Y' }
 const folders = ['업무', '개발', '개인'].map(name => ({ uuid: randomUUID(), name }))
 function sample(title, body, folder, tags, pinned = false) {
   return {
     summary: { uuid: randomUUID(), folder_uuid: folders[folder]?.uuid ?? null, updated_at: new Date().toISOString(),
-      title, preview: body, work_unit_uuid: null, tags, starred: false, trashed: false, version: 1, pinned },
+      title, preview: body, tags, starred: false, trashed: false, version: 1, pinned },
     body, code: null, checks: []
   }
 }
 const first = sample('테이블 용량 조회 SQL', '인덱스를 포함해 용량이 가장 큰 테이블 10개를 조회한다.', 1, ['SQL', 'PostgreSQL'], true)
-first.summary.work_unit_uuid = work.work_unit_uuid
 first.summary.starred = true
 first.code = 'SELECT relname,\n       pg_total_relation_size(relid) AS bytes\nFROM pg_stat_user_tables\nORDER BY bytes DESC\nLIMIT 10;'
 first.checks = [{ text: '개발 DB에서 쿼리 확인', done: true }, { text: '운영 반영 전후 용량 비교', done: false }]
@@ -30,7 +28,6 @@ function fixture(method, url, body) {
   if (p.endsWith('accounts/me')) return { login_id: 'tester', role: 'USER', member_account_uuid: randomUUID() }
   if (p.endsWith('profiles/me')) return { nickname: '로컬 검증', member_profile_uuid: randomUUID() }
   if (p.endsWith('navigation-favorites')) return { favorite_menus: ['/notes'] }
-  if (p.endsWith('work-units/options')) return [work]
   if (!p.startsWith('/api/v1/notes')) return []
   if (p.endsWith('folders')) {
     const folder = { name: body.name, uuid: randomUUID() }
@@ -151,9 +148,6 @@ const service = http.createServer(async (req, res) => {
     assert.equal(writes, before + 2)
     assert.equal(last.body, '수정 2')
     delay = 0
-    await button('업무 연결').click()
-    await page.getByRole('combobox', { name: '업무 연결' }).click()
-    await page.getByRole('option', { name: work.title }).click()
     await button('태그 추가').click()
     await page.getByLabel('태그 이름').fill('테스트')
     await page.getByLabel('태그 이름').press('Enter')
@@ -164,7 +158,6 @@ const service = http.createServer(async (req, res) => {
     await saved()
     assert.equal(last.code, 'SELECT 42')
     assert.equal(last.summary.folder_uuid, folders[0].uuid)
-    assert.equal(last.summary.work_unit_uuid, work.work_unit_uuid)
     assert.deepEqual(last.summary.tags, ['테스트'])
     await button('폴더 추가').click()
     await page.getByLabel('폴더 이름').fill('연구')
@@ -183,7 +176,7 @@ const service = http.createServer(async (req, res) => {
     await page.locator('.note-navigation .filter').filter({ hasText: '전체 메모' }).click()
     await page.locator('.note-list .row').filter({ hasText: '수정 2' }).click()
     await page.waitForFunction(() => document.querySelector('.note-body')?.value === '수정 2')
-    console.log('PASS quick capture, serialized saves, work, tags, folder, code and search')
+    console.log('PASS quick capture, serialized saves, tags, folder, code and search')
     failure = 400
     await body.fill('실패 후 유지')
     await row.last().click()

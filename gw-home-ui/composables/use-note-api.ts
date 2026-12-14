@@ -1,16 +1,15 @@
 import type { ApiResponse } from '~/types/api/common'
 import type { Note, NoteFolder, NoteSummary, NoteCheck } from '~/features/note/types/note'
 
-interface SummaryResponse extends Omit<NoteSummary, 'folderUuid' | 'workUnitUuid' | 'updatedAt'> {
+interface SummaryResponse extends Omit<NoteSummary, 'folderUuid' | 'updatedAt'> {
   folder_uuid: string | null
-  work_unit_uuid: string | null
   updated_at: string
 }
 interface WorkspaceResponse { notes: SummaryResponse[]; folders: NoteFolder[] }
 interface DetailResponse { summary: SummaryResponse; body: string; code: string | null; checks: NoteCheck[] }
 
-function summary({ folder_uuid, work_unit_uuid, updated_at, ...rest }: SummaryResponse): NoteSummary {
-  return { ...rest, folderUuid: folder_uuid ?? null, workUnitUuid: work_unit_uuid ?? null, updatedAt: updated_at }
+function summary({ folder_uuid, updated_at, ...rest }: SummaryResponse): NoteSummary {
+  return { ...rest, folderUuid: folder_uuid ?? null, updatedAt: updated_at }
 }
 
 function detail({ summary: item, ...content }: DetailResponse): Note {
@@ -37,10 +36,10 @@ export function useNoteApi() {
   }
 
   async function save(note: Note) {
-    const { title, body, code, checks, tags, pinned, starred, version, folderUuid, workUnitUuid } = note
+    const { title, body, code, checks, tags, pinned, starred, version, folderUuid } = note
     return detail(await request<DetailResponse>(note.uuid ? '/' + note.uuid : '', {
       method: note.uuid ? 'PUT' : 'POST',
-      body: { title, body, code, checks, tags, pinned, starred, version, folder_uuid: folderUuid, work_unit_uuid: workUnitUuid }
+      body: { title, body, code, checks, tags, pinned, starred, version, folder_uuid: folderUuid }
     }))
   }
 

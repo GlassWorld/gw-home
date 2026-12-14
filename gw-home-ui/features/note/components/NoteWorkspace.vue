@@ -9,8 +9,8 @@ const fullscreen = useState<boolean>('page-fullscreen')
 const screenLabel = computed(() => fullscreen.value ? '전체 화면 종료 · 사이트 메뉴 보기' : '메모 전체 화면')
 
 const {
-  notes, folders, work, workError, filter, order, keyword, visible, loading, loadError, quick,
-  busy, mobileEditor, expanded, searching, searchError, selectionError, load, loadWork, search, select,
+  notes, folders, filter, order, keyword, visible, loading, loadError, quick,
+  busy, mobileEditor, expanded, searching, searchError, selectionError, load, search, select,
   choose, create, changeTrash, addFolder, back, note, saving, dirty, saveError, conflict, edit, flush, saveCopy, editorKey
 } = useNotes()
 </script>
@@ -36,9 +36,9 @@ const {
         <CommonBaseState v-else-if="filter.kind !== 'trash'" state="empty" message="한 줄로 시작해도 좋아요." action-label="새 메모" @action="create()" />
         <CommonBaseState v-else state="empty" message="휴지통이 비어 있습니다." />
       </div>
-      <NoteEditor v-else :key="editorKey" :note="note" :folders="folders" :work="work" :work-error="workError"
+      <NoteEditor v-else :key="editorKey" :note="note" :folders="folders"
         :saving="saving" :dirty="dirty" :save-error="saveError" :conflict="conflict" @edit="edit" @back="back"
-        @retry="flush" @reload-work="loadWork" @duplicate="create(true)" @trash="changeTrash" @recover="saveCopy" />
+        @retry="flush" @duplicate="create(true)" @trash="changeTrash" @recover="saveCopy" />
     </div>
   </main>
 </template>

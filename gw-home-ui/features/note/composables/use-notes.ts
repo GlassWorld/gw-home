@@ -1,5 +1,4 @@
 import type { Note, NoteSummary, NoteFolder, NoteOrder, NoteFilter } from '../types/note'
-import type { WorkUnitOption } from '~/features/work/types/work.types'
 import { useNoteEditor } from './use-note-editor'
 
 export const allNotes: NoteFilter = { kind: 'all', label: '전체 메모' }
@@ -13,7 +12,6 @@ export function matches(note: NoteSummary, filter: NoteFilter) {
   if (note.trashed) return false
   switch (filter.kind) {
     case 'star': return note.starred
-    case 'work': return !!note.workUnitUuid
     case 'inbox': return !note.folderUuid
     case 'folder': return note.folderUuid === filter.value
     case 'tag': return note.tags.includes(filter.value ?? '')
@@ -23,12 +21,9 @@ export function matches(note: NoteSummary, filter: NoteFilter) {
 
 export function useNotes() {
   const api = useNoteApi()
-  const { fetchWorkUnitOptions } = useWorkUnitApi()
   const { showToast } = useToast()
   const notes = ref<NoteSummary[]>([])
   const folders = ref<NoteFolder[]>([])
-  const work = ref<WorkUnitOption[]>([])
-  const workError = ref(false)
   const filter = ref<NoteFilter>(allNotes)
   const order = ref<NoteOrder>('recent')
   const keyword = ref('')
@@ -55,8 +50,8 @@ export function useNotes() {
   })
 
   function updateIndex(item: NoteSummary) {
-    const { uuid, title, preview, workUnitUuid, folderUuid, pinned, starred, version, updatedAt, tags, trashed } = item
-    const summary = { uuid, title, preview, workUnitUuid, folderUuid, pinned, starred, version, updatedAt, tags, trashed }
+    const { uuid, title, preview, folderUuid, pinned, starred, version, updatedAt, tags, trashed } = item
+    const summary = { uuid, title, preview, folderUuid, pinned, starred, version, updatedAt, tags, trashed }
     notes.value = [summary, ...notes.value.filter(n => n.uuid !== item.uuid)]
     if (keyword.value.trim()) search()
   }
@@ -83,11 +78,6 @@ export function useNotes() {
   watch(keyword, search, { flush: 'sync' })
   onBeforeUnmount(() => clearTimeout(timer))
 
-  async function loadWork() {
-    workError.value = false
-    try { work.value = await fetchWorkUnitOptions(true) }
-    catch { workError.value = true }
-  }
 
   async function load() {
     loading.value = true
@@ -147,7 +137,7 @@ export function useNotes() {
         uuid: '', title: '', body: quick.value, preview: '', code: null, checks: [],
         folderUuid: active.kind === 'folder' ? active.value ?? null : null,
         tags: active.kind === 'tag' && active.value ? [active.value] : [],
-        starred: active.kind === 'star', pinned: false, workUnitUuid: null,
+        starred: active.kind === 'star', pinned: false,
         updatedAt: '', version: 0, trashed: false
       }
       const draft: Note = source ? {
@@ -193,9 +183,9 @@ export function useNotes() {
     }
   }
 
-  onMounted(() => { void load(); void loadWork() })
+  onMounted(() => { void load() })
 
-  return { ...editor, editorKey, notes, folders, work, workError, filter, order, keyword, visible, loading, loadError,
-    busy, quick, mobileEditor, expanded, searching, searchError, selectionError, load, loadWork, search, select,
+  return { ...editor, editorKey, notes, folders, filter, order, keyword, visible, loading, loadError,
+    busy, quick, mobileEditor, expanded, searching, searchError, selectionError, load, search, select,
     choose, create, changeTrash, addFolder, back: () => transition(async () => { mobileEditor.value = false }) }
 }

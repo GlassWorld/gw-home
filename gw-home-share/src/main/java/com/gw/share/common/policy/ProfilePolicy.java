@@ -9,12 +9,8 @@ public final class ProfilePolicy {
             "/dashboard",
             "/notices",
             "/board",
-            "/work",
-            "/work/todos",
-            "/life/todos",
+            "/workouts",
             "/notes",
-            "/work/gantt",
-            "/work/statistics",
             "/vault",
             "/settings",
             "/security"

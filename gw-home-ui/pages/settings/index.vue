@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import SettingsGoogleSection from '~/features/settings/components/SettingsGoogleSection.vue'
-import WorkNotificationSettingsPanel from '~/features/work/components/WorkNotificationSettingsPanel.vue'
 import SettingsOtpSection from '~/features/settings/components/SettingsOtpSection.vue'
 import SettingsPasswordSection from '~/features/settings/components/SettingsPasswordSection.vue'
 import SettingsProfileSection from '~/features/settings/components/SettingsProfileSection.vue'
@@ -246,7 +245,6 @@ await Promise.all([
       </div>
     </section>
 
-    <WorkNotificationSettingsPanel />
 
     <SettingsProfileSection
       :current-nickname="authStore.currentUser?.nickname ?? ''"
