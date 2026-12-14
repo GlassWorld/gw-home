@@ -27,5 +27,11 @@ google:
 vault:
   encryption-key: ${VAULT_ENCRYPTION_KEY:}
 
+workout:
+  tool:
+    owner-uuid: ${WORKOUT_TOOL_OWNER_UUID:}
+    session-sha256: ${WORKOUT_TOOL_SESSION_SHA256:}
+    inbody-sha256: ${WORKOUT_TOOL_INBODY_SHA256:}
+
 server:
   port: 8080
