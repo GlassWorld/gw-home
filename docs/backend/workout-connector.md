@@ -32,22 +32,13 @@ Home의 [운동 관리 API](../common/api-contract.md#운동-관리-api)와 [개
 
 Sites의 `HOME_API_ORIGIN`은 `https://home.glassworld.co.kr`이다. 경로는 연결 서버가 붙인다. 예를 들어 종목 목록 전체 URL은 `https://home.glassworld.co.kr/api/v1/workout-tools/catalog`다. DNS, 외부 포트, 브라우저 CORS 설정은 변경하지 않는다.
 
-1. [프런트 Nginx](../../deploy/frontend/conf.d/home.conf)는 도구 요청 여덟 개만 `host.docker.internal:18080`으로 보낸다. [프런트 Compose](../../deploy/frontend/docker-compose.yml)의 host-gateway를 사용한다. 이 포트는 프런트 호스트의 Docker 브리지에서만 수신하고 외부에는 열지 않는다.
-2. 프런트 호스트에서 백엔드 호스트로 SSH 로컬 포워딩을 유지한다. 백엔드에는 `127.0.0.1:8080` 연결만 허용한 전용 SSH 키를 사용한다. 프런트에서 백엔드 호스트 키를 별도로 대조해 known_hosts에 등록한다. 다음은 프런트 배포 디렉터리에서 실행하는 예시다. `BACK_SSH_TARGET`은 전용 키와 포트가 설정된 SSH 별칭이다.
-
-```sh
-gateway=$(docker compose exec -T nginx getent hosts host.docker.internal | awk 'NR==1 {print $1}')
-test -n "$gateway" && ssh -NT -o BatchMode=yes -o StrictHostKeyChecking=yes \
-  -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
-  -L "$gateway:18080:127.0.0.1:8080" "${BACK_SSH_TARGET:?}"
-```
-
-3. 운영에서는 위 포워딩을 서비스로 등록해 재부팅과 연결 종료 후 재시작한다. 백엔드 8080의 외부 접근은 기존 프런트 등 필요한 출발지로 제한한다. 터널이 없으면 인증 헤더가 있는 도구 요청은 실패하며 일반 /api 경로로 우회하지 않는다.
-4. 프런트와 백엔드 배포 후 `docker compose exec -T nginx nginx -t`를 프런트에서 실행한다. 외부에서 키 없이 종목 목록을 요청하면 401, 지원하지 않는 경로는 404, 유효한 운동 키로 종목 목록을 요청하면 200이어야 한다. 키 없는 401만으로 터널 연결을 판단하지 않는다. 이 검증 전에는 Sites에서 실제 기록을 전송하지 않는다.
+1. [프런트 Nginx](../../deploy/frontend/conf.d/home.conf)는 키 관리와 운동 도구 요청을 기존 API와 같은 백엔드 HTTP 8080으로 전달한다. 외부 클라이언트는 기존 HTTPS 주소를 사용한다. Nginx에서 백엔드까지는 키와 기록이 평문으로 전달되므로 백엔드 접근을 필요한 출발지로 제한하고 서버 간 네트워크 보호 상태를 확인한다.
+2. 프런트 배포 후 프런트 호스트에서 `docker compose exec -T nginx nginx -t`를 실행한다. Home 로그인 후 운동 관리에서 GPT 연동을 열고 발급 상태가 표시되는지 확인한다. 미발급 계정도 상태 조회에 성공해야 한다.
+3. 외부에서 키 없이 종목 목록을 요청하면 401, 지원하지 않는 도구 경로는 404, 유효한 운동 키로 종목 목록을 요청하면 200이어야 한다. 공개 문서와 키 없는 요청만으로는 백엔드 연결을 확인할 수 없다.
 
 ### 계정과 권한
 
-- Home은 원문 대신 SHA-256 해시를 저장하고 키 소유자의 활성 상태와 잠금 여부를 확인한다. 로그인 전용 키 관리도 프런트 호스트의 SSH 포워딩을 사용한다.
+- Home은 원문 대신 SHA-256 해시를 저장하고 키 소유자의 활성 상태와 잠금 여부를 확인한다.
 - Sites에는 [배포 디렉터리](../../deploy/workout-connector)만 사용한다. 저장소 전체를 올리지 않는다. [Sites 플러그인 공식 안내](https://help.openai.com/en/articles/20001547-hosting-a-plugin-with-chatgpt-sites)에 따라 소유자 전용 비공개로 게시하고 사이트의 루트에서 본인 사이트 ID를 확인한다.
 - Sites 런타임의 `SITE_OWNER_ID`에는 본인 ID, `HOME_API_ORIGIN`에는 `https://home.glassworld.co.kr`, `WORKOUT_API_KEY`에는 발급한 비밀값을 지정한다.
 - Sites에서 인증한 요청의 사용자 ID와 등록된 ID를 대조한다. 이 서버를 신뢰할 수 없는 요청자가 인증 헤더를 직접 넣을 수 있는 환경에 배포하지 않는다. Home 서버는 해당 계정이 활성 상태인지 확인한다. 일반 로그인 JWT에는 도구의 조회·등록·수정 권한이 없으며 도구 키로 Home의 일반 API에 접근할 수 없다.
