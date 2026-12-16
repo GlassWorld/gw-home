@@ -91,6 +91,7 @@ jobs:
             COMPOSE_FILE="${APP_PATH}/docker-compose.yml"
             ENV_FILE="${APP_PATH}/.env"
             test -f "${COMPOSE_FILE}"
+            umask 077
             cat <<'EOF' > .env
             DB_PASSWORD=${{ secrets.DB_PASSWORD }}
             VAULT_ENCRYPTION_KEY=${{ secrets.VAULT_ENCRYPTION_KEY }}

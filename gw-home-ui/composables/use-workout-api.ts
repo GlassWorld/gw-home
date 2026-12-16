@@ -1,6 +1,7 @@
 import type { ApiResponse } from '~/types/api/common'
 import type { CatalogItem, Entry, Measurement, Session, Stats } from '~/features/workout/types/workout'
 
+interface KeyStatus { uuid: string | null, issued_at: string | null }
 interface Page<T> { content: T[], total_pages: number }
 type Collection = 'sessions' | 'inbody'
 
@@ -23,6 +24,11 @@ export function useWorkoutApi() {
   }
 
   return {
+    keyStatus: () => request<KeyStatus>('api-key', { method: 'GET' }),
+    issueKey: (previous?: string) => request<{ status: KeyStatus, token: string }>('api-key', {
+      method: 'POST', query: { previous }
+    }),
+    revokeKey: (uuid: string) => request<null>('api-key', { method: 'DELETE', query: { uuid } }),
     catalog: () => request<CatalogItem[]>('catalog', { method: 'GET' }),
     sessions: (from: string, to: string) => list<Session>('sessions', from, to),
     measurements: (from: string, to: string) => list<Measurement>('inbody', from, to),

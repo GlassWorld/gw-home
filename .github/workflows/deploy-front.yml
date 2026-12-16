@@ -7,6 +7,8 @@ on:
     paths:
       - 'gw-home-ui/**'
       - 'deploy/frontend/**'
+      - 'docs/backend/workout-gpt.md'
+      - 'scripts/build-workout-docs.mjs'
   workflow_dispatch:
     inputs:
       confirm_deploy:
@@ -36,6 +38,13 @@ jobs:
 
       - name: 소스 코드 체크아웃
         uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: 운동 도구 명세 생성
+        run: node scripts/build-workout-docs.mjs
 
       - name: GitHub Container Registry 로그인
         uses: docker/login-action@v3
@@ -76,7 +85,7 @@ jobs:
           username: ${{ secrets.FRONT_USER }}
           key: ${{ secrets.FRONT_SSH_KEY }}
           port: ${{ secrets.FRONT_PORT }}
-          source: "deploy/frontend/docker-compose.yml,deploy/frontend/nginx.conf,deploy/frontend/conf.d"
+          source: "deploy/frontend/docker-compose.yml,deploy/frontend/nginx.conf,deploy/frontend/conf.d,deploy/frontend/build/workout"
           target: ${{ secrets.FRONT_APP_PATH }}
           strip_components: 2
 

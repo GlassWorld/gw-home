@@ -1,6 +1,32 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.gw.infra.db.mapper.workout.WorkoutMapper">
+    <!-- 화면에는 활성 키의 식별자와 발급 시각만 전달한다. -->
+    <select id="selectActiveKey" resultType="WktApiKeyVo">
+        SELECT wkt_api_key_uuid AS uuid, created_at FROM tb_wkt_api_key
+        WHERE mbr_acct_idx = #{owner} AND del_at IS NULL
+    </select>
+
+    <!-- 활성 상태이고 잠기지 않은 키 소유자만 인증한다. -->
+    <select id="selectKeyLogin" resultType="string">
+        SELECT a.lgn_id FROM tb_wkt_api_key k
+        JOIN tb_mbr_acct a ON a.mbr_acct_idx = k.mbr_acct_idx
+        WHERE k.key_hash = #{hash} AND k.del_at IS NULL
+          AND a.acct_stat = 'ACTIVE' AND NOT a.lck_yn AND a.del_at IS NULL
+    </select>
+
+    <!-- 원문 대신 해시만 보관한다. -->
+    <insert id="insertKey">
+        INSERT INTO tb_wkt_api_key(mbr_acct_idx, key_hash, created_by)
+        VALUES (#{mbrAcctIdx}, #{keyHash}, #{createdBy})
+    </insert>
+
+    <!-- 사용자가 확인한 키만 폐기해 다른 화면에서 재발급한 키를 보호한다. -->
+    <update id="revokeKey">
+        UPDATE tb_wkt_api_key SET del_at = now(), updated_at = now(), updated_by = #{login}
+        WHERE mbr_acct_idx = #{owner} AND wkt_api_key_uuid = CAST(#{uuid} AS uuid) AND del_at IS NULL
+    </update>
+
     <!-- 등록과 조회에 공통으로 사용할 활성 분류와 종목만 표시 순서대로 읽는다. -->
     <select id="selectCatalog" resultType="WorkoutCatalogJvo">
         SELECT e.wkt_ex_mst_uuid AS uuid, c.cat_cd, c.cat_nm, e.ex_nm, e.icon_key, e.kind_cd, e.wt_cd

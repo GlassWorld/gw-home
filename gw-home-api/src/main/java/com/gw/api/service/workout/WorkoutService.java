@@ -1,5 +1,6 @@
 package com.gw.api.service.workout;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.gw.api.convert.workout.WorkoutConvert;
 import com.gw.api.convert.workout.WorkoutTotals;
 import com.gw.api.dto.workout.WorkoutDtos.*;
@@ -54,6 +55,26 @@ public class WorkoutService {
         return owned("detail", login, false, owner -> body
                 ? convert.measurement(active(mapper.selectMeasurements(owner, uuid.toString(), null, null)))
                 : convert.session(active(mapper.selectSessions(owner, uuid.toString(), null, null))));
+    }
+
+    // 계정 잠금 안에서 최신 회차와 요청 버전을 대조하고 지정한 값만 반영한다.
+    @Transactional
+    public Session patchSession(String login, UUID uuid, ObjectNode changes) {
+        return owned("patchSession", login, true, owner -> {
+            var old = active(mapper.selectSessions(owner, uuid.toString(), null, null));
+            checkVersion(uuid, uuid, convert.patchVersion(changes), old);
+            return saveSession(login, uuid, convert.patchSession(convert.session(old), changes));
+        });
+    }
+
+    // 기존 측정의 미지정 지표와 측정 시각을 유지한 채 본인 기록을 갱신한다.
+    @Transactional
+    public Measurement patchMeasurement(String login, UUID uuid, ObjectNode changes) {
+        return owned("patchMeasurement", login, true, owner -> {
+            var old = active(mapper.selectMeasurements(owner, uuid.toString(), null, null));
+            checkVersion(uuid, uuid, convert.patchVersion(changes), old);
+            return saveMeasurement(login, uuid, convert.patchMeasurement(convert.measurement(old), changes));
+        });
     }
 
     // 동일 요청의 재전송을 구분하고 회차와 종목 및 세트를 함께 저장한다.

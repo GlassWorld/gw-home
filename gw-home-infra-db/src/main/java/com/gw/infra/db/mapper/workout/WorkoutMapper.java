@@ -10,6 +10,10 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface WorkoutMapper {
+    WktApiKeyVo selectActiveKey(@Param("owner") long owner);
+    String selectKeyLogin(@Param("hash") String hash);
+    int insertKey(WktApiKeyVo key);
+    int revokeKey(@Param("owner") long owner, @Param("uuid") String uuid, @Param("login") String login);
     List<WorkoutCatalogJvo> selectCatalog();
     Long selectOwnerForUpdate(@Param("owner") long owner);
     List<WktSessJvo> selectSessions(@Param("owner") long owner, @Param("uuid") String uuid,
