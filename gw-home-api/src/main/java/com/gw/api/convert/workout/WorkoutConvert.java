@@ -3,6 +3,8 @@ package com.gw.api.convert.workout;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.validation.Validator;
 import com.gw.api.dto.workout.WorkoutDtos.*;
 import com.gw.share.common.exception.*;
 import com.gw.share.jvo.workout.WktSessJvo;
@@ -18,6 +20,97 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class WorkoutConvert {
     private final ObjectMapper json;
+    private final Validator validator;
+    private static final Set<String> SESSION_FIELDS = Set.of("updated_at", "exercise_number", "set_number",
+            "reps", "weight_kg", "duration_seconds", "distance_km", "memo", "condition_memo", "next_memo");
+    private static final Set<String> MEASUREMENT_FIELDS = Set.of("updated_at", "weight_kg", "skeletal_muscle_kg",
+            "body_fat_kg", "body_fat_percent", "bmi", "basal_metabolic_rate_kcal", "visceral_fat_level",
+            "score", "waist_hip_ratio", "condition", "device_name", "memo");
+
+    public OffsetDateTime patchVersion(ObjectNode changes) {
+        if (!changes.path("updated_at").isTextual() || changes.size() < 2) invalid();
+        try {
+            return OffsetDateTime.parse(changes.get("updated_at").textValue());
+        } catch (DateTimeException ex) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST);
+        }
+    }
+
+    // 조회 순서대로 펼쳐진 개별 세트 하나만 바꾸고 미지정 값은 원본에서 이어받는다.
+    public Session patchSession(Session old, ObjectNode changes) {
+        checkFields(changes, SESSION_FIELDS);
+        boolean strength = changes.has("weight_kg") || changes.has("reps");
+        boolean cardio = changes.has("duration_seconds") || changes.has("distance_km");
+        if ((strength && cardio) || changes.has("exercise_number") != (strength || cardio)
+                || changes.has("set_number") != strength) invalid();
+        List<Exercise> exercises = new ArrayList<>(old.exercises());
+        if (strength || cardio) {
+            int index = position(changes, "exercise_number", exercises.size());
+            Exercise exercise = exercises.get(index);
+            if (cardio != "CARDIO".equals(exercise.kind())) invalid();
+            List<SetEntry> sets = new ArrayList<>(exercise.sets());
+            if (strength) {
+                int number = position(changes, "set_number", sets.size());
+                SetEntry set = sets.get(number);
+                sets.set(number, new SetEntry(set.weightType(), decimal(changes, "weight_kg", set.weightKg()),
+                        integer(changes, "reps", set.reps()), set.setCount()));
+            }
+            exercises.set(index, new Exercise(exercise.name(), exercise.equipment(), exercise.bodyPart(), exercise.kind(),
+                    integer(changes, "duration_seconds", exercise.durationSeconds()),
+                    decimal(changes, "distance_km", exercise.distanceKm()), sets));
+        }
+        return validated(new Session(old.uuid(), old.date(), string(changes, "condition_memo", old.conditionMemo()),
+                string(changes, "memo", old.memo()), string(changes, "next_memo", old.nextMemo()), exercises, old.updatedAt()));
+    }
+
+    // 측정일과 시각은 그대로 두고 허용된 측정값만 덮어쓴다.
+    public Measurement patchMeasurement(Measurement old, ObjectNode changes) {
+        checkFields(changes, MEASUREMENT_FIELDS);
+        return validated(new Measurement(old.uuid(), old.date(), old.measuredAt(),
+                string(changes, "device_name", old.deviceName()), string(changes, "condition", old.condition()),
+                string(changes, "memo", old.memo()), decimal(changes, "weight_kg", old.weightKg()),
+                decimal(changes, "skeletal_muscle_kg", old.skeletalMuscleKg()), decimal(changes, "body_fat_kg", old.bodyFatKg()),
+                decimal(changes, "body_fat_percent", old.bodyFatPercent()), decimal(changes, "bmi", old.bmi()),
+                integer(changes, "basal_metabolic_rate_kcal", old.basalMetabolicRateKcal()),
+                integer(changes, "visceral_fat_level", old.visceralFatLevel()), integer(changes, "score", old.score()),
+                decimal(changes, "waist_hip_ratio", old.waistHipRatio()), old.updatedAt()));
+    }
+
+    private void checkFields(ObjectNode changes, Set<String> fields) {
+        changes.fields().forEachRemaining(entry -> {
+            if (!fields.contains(entry.getKey()) || entry.getValue().isNull()) invalid();
+        });
+    }
+
+    private int position(ObjectNode changes, String name, int size) {
+        Integer value = integer(changes, name, null);
+        if (value == null || value < 1 || value > size) invalid();
+        return value - 1;
+    }
+
+    private Integer integer(ObjectNode changes, String name, Integer original) {
+        if (!changes.has(name)) return original;
+        var value = changes.get(name);
+        if (!value.isIntegralNumber() || !value.canConvertToInt()) invalid();
+        return value.intValue();
+    }
+
+    private BigDecimal decimal(ObjectNode changes, String name, BigDecimal original) {
+        if (!changes.has(name)) return original;
+        if (!changes.get(name).isNumber()) invalid();
+        return changes.get(name).decimalValue();
+    }
+
+    private String string(ObjectNode changes, String name, String original) {
+        if (!changes.has(name)) return original;
+        if (!changes.get(name).isTextual()) invalid();
+        return changes.get(name).textValue();
+    }
+
+    private <T> T validated(T record) {
+        if (!validator.validate(record).isEmpty()) invalid();
+        return record;
+    }
 
     public CatalogItem catalogItem(WorkoutCatalogJvo row) {
         return new CatalogItem(row.getUuid(), row.getCatCd(), row.getCatNm(), row.getExNm(),
