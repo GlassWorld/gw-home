@@ -23,9 +23,13 @@ const response = await worker.fetch(new Request('https://example.invalid/mcp',{
 }),{})
 const {tools} = (await response.json()).result
 assert.deepEqual(tools.map(t=>t.name).sort(),Object.keys(routes).sort())
-assert.equal(nginx.match(/^\s*(GET|POST):\/api\/v1\/workout-tools\/\w+ 1;/gm)?.length,6)
-const patchRule = nginx.match(/"~(\^PATCH:[^"]+)" 1;/)?.[1]
-assert(patchRule)
+const rules = [...nginx.matchAll(/"~(\^(?:GET|POST|PATCH):\/api\/v1\/workout-tools\/[^"]+\$)" 1;/g)]
+  .map(match=>new RegExp(match[1]))
+assert.equal(rules.length,3)
+const allowed = route=>rules.some(rule=>rule.test(route))
+for(const denied of ['DELETE:/sessions','POST:/stats','GET:/api-key','PATCH:/inbody','GET:/sessions/extra']){
+  assert(!allowed(denied.replace(':',':'+new URL(base).pathname)))
+}
 const schemas = Object.fromEntries(tools.map(t=>[t.name,t.inputSchema]))
 const uuid = {type:'string',format:'uuid'}
 const date = {type:'string',format:'date'}
@@ -96,8 +100,7 @@ for(const [name,[method,path,title]] of Object.entries(routes)) {
   const schema=schemas[name]
   assert(guide.split('\n').some(line=>line.includes(name)&&line.includes(verb+' /'+path+' |')))
   const route=verb+':'+new URL(base).pathname+'/'+path
-  if(method==='patch') assert(new RegExp(patchRule).test(route.replace('{uuid}','12345678-1234-4321-8765-123456789abc')))
-  else assert(nginx.includes(route+' 1;'))
+  assert(allowed(route.replace('{uuid}','12345678-1234-4321-8765-123456789abc')),route)
   const data=read?results[path]:object({uuid,date,totals:path.startsWith('sessions')?ref('Totals'):nullable(ref('Totals'))})
   const operation={operationId:name,summary:title,security:[{workoutKey:[]}],
     responses:{200:{description:'성공',content:{'application/json':{schema:object({success:{type:'boolean'},data,message:nullable(text)},['success','data'])}}},
