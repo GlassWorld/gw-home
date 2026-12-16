@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WorkoutApiKey from '~/features/workout/components/WorkoutApiKey.vue'
 import WorkoutForm from '~/features/workout/components/WorkoutForm.vue'
 import InbodyForm from '~/features/workout/components/InbodyForm.vue'
 import WorkoutCharts from '~/features/workout/components/WorkoutCharts.vue'
@@ -126,7 +127,7 @@ onUnmounted(() => window.removeEventListener('focus', refresh))
 
 <template>
   <main class="page-container page-stack workout">
-    <header class="line"><h1>운동 관리</h1><CommonBaseButton variant="secondary" :disabled="busy || loading" @click="load">새로고침</CommonBaseButton></header>
+    <header class="line"><h1>운동 관리</h1><div class="line"><WorkoutApiKey /><CommonBaseButton variant="secondary" :disabled="busy || loading" @click="load">새로고침</CommonBaseButton></div></header>
     <nav class="line" aria-label="운동 관리">
       <CommonBaseButton v-for="(label,key) in tabs" :key="key" class="grow" :variant="tab === key ? 'primary' : 'secondary'"
         :aria-pressed="tab === key" :disabled="busy" @click="tab = key">{{ label }}</CommonBaseButton>
@@ -189,6 +190,7 @@ onUnmounted(() => window.removeEventListener('focus', refresh))
 <style>
 .workout { max-width:1060px; margin-inline:auto; }
 .workout :is(h1,h2,h3,p,fieldset) { margin:0; }
+.workout > header { flex-wrap:wrap; }
 .workout h1 { font-size:1.5rem; }
 .workout h2 { font-size:1.12rem; }
 .workout h3 { font-size:1rem; }

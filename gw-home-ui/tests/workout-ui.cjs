@@ -12,6 +12,8 @@ const catalog = [
   { uuid:'b', category:'legs', category_name:'하체', name:'레그 프레스', kind:'STRENGTH', icon_key:'leg-press', weight_type:'TOTAL' },
   { uuid:'c', category:'cardio', category_name:'유산소', name:'걷기', kind:'CARDIO', icon_key:'walk', weight_type:null }
 ]
+let keyStatus = {}
+let issued = 0
 let catalogError = false
 let fail = false
 const service = http.createServer(async (req,res) => {
@@ -23,6 +25,16 @@ const service = http.createServer(async (req,res) => {
   const url = new URL(req.url,api)
   const [, , , , kind, id] = url.pathname.split('/')
   let data = {}
+  if (kind === 'api-key') {
+    if (req.method === 'POST') {
+      assert.equal(url.searchParams.get('previous'),keyStatus.uuid ?? null)
+      keyStatus = {uuid:String(++issued),issued_at:new Date().toISOString()}
+      data = {status:keyStatus,token:'fixture-'+issued}
+    } else if (req.method === 'DELETE') {
+      assert.equal(url.searchParams.get('uuid'),keyStatus.uuid)
+      keyStatus = {}
+    } else data = keyStatus
+  }
   if (kind === 'catalog') {
     if (catalogError) { res.writeHead(503); return res.end(JSON.stringify({success:false})) }
     data = catalog
@@ -72,6 +84,38 @@ const service = http.createServer(async (req,res) => {
     const click = name => page.getByRole('button',{name,exact:true}).click()
     const fill = (name,value) => page.getByLabel(name,{exact:true}).fill(value)
     await page.goto(start+'/workouts')
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{
+      writeText:async value=>{ window.copiedKey=value }
+    }}))
+    for(const width of [360,1280]){
+      await page.setViewportSize({width,height:800})
+      await click('GPT 연동')
+      await click('API 키 발급')
+      const secret = page.getByLabel('발급된 API 키')
+      await secret.waitFor()
+      assert.equal(await secret.inputValue(),'fixture-'+issued)
+      assert(await page.getByRole('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth))
+      await click('키 복사')
+      await page.getByText('키를 복사했습니다.').waitFor()
+      assert.equal(await page.evaluate(()=>window.copiedKey),'fixture-'+issued)
+      await click('닫기')
+      await page.getByRole('dialog').waitFor({state:'hidden'})
+      await click('GPT 연동')
+      await click('키 재발급')
+      assert.equal(await secret.count(),0)
+      await click('재발급 확인')
+      await secret.waitFor()
+      assert.equal(await secret.inputValue(),'fixture-'+issued)
+      await click('닫기')
+      await page.getByRole('dialog').waitFor({state:'hidden'})
+      await click('GPT 연동')
+      await click('키 폐기')
+      await click('폐기 확인')
+      await page.getByText('API 키 미발급').waitFor()
+      await click('닫기')
+      await page.getByRole('dialog').waitFor({state:'hidden'})
+    }
+    await page.setViewportSize({width:360,height:800})
     const picker = page.getByRole('button',{name:/그림으로 선택/})
     await picker.click()
     await click('하체')
