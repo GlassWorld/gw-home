@@ -32,6 +32,8 @@ services:
       - ./build/workout:/srv/workout:ro
       - ./certbot/www:/var/www/certbot
       - ./certbot/conf:/etc/letsencrypt
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       - frontend
     networks:
