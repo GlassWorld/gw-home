@@ -1,8 +1,10 @@
 # 운동 종목별 일러스트
 
-[Marvin Nazari의 exercise-images](https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732)에서 [CC0-1.0으로 공개된 원본](https://github.com/MarvinNazari/exercise-images/blob/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/LICENSE)을 사용한다. 버전 1.0.0의 WebP 28개를 변환 없이 [정적 이미지 폴더](../../gw-home-ui/public/icons/exercises)에 두었다. 아래 키와 같은 이름으로 파일명을 바꿨다. 그림은 대표 동작이며 개별 기구나 운동 방식을 확정하지 않는다.
+[Marvin Nazari의 exercise-images](https://github.com/MarvinNazari/exercise-images/tree/2786aefa4b36a08faeca8114e0d1eb0af3ef6732)에서 [CC0-1.0으로 공개된 원본](https://github.com/MarvinNazari/exercise-images/blob/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/LICENSE)을 사용한다. 버전 1.0.0의 WebP 54개를 변환 없이 [정적 이미지 폴더](../../gw-home-ui/public/icons/exercises)에 두었다. 기본 종목 28개는 아래 표의 키로 파일명을 바꿨다. 그림은 대표 동작이며 개별 기구나 운동 방식을 확정하지 않는다.
 
-종목 선택창은 분류별로 필터링한다. 입력한 검색어는 띄어쓰기를 무시해 종목명·분류명과 비교한다. 선택하면 운동 유형과 기본 부위가 채워지며 직접 입력한 기존 부위는 우선한다. 기존 운동이나 GPT 기록은 이름·유형이 일치할 때 그림을 표시한다. 일치하는 종목이 없으면 기본 기호와 원문을 유지한다. 목록 API를 사용할 수 없어도 직접 입력할 수 있다.
+종목 선택창은 분류별로 필터링한다. 입력한 검색어는 띄어쓰기를 무시해 종목명·분류명과 비교한다. 선택하면 운동 유형과 기본 부위가 채워지며 직접 입력한 기존 부위는 우선한다. 기존 운동이나 GPT 기록은 이름·유형이 일치할 때 그림을 표시한다. 목록에 없는 종목은 [추가 매칭 목록](../../gw-home-ui/features/workout/types/workout.ts)의 운동 유형과 공백을 뺀 이름으로 그림만 찾는다. 두 목록에 모두 없으면 기본 기호와 원문을 유지한다. 목록 API를 사용할 수 없어도 직접 입력할 수 있다.
+
+추가 그림 26개는 원본의 `images/{아이콘 키}/end.webp`를 사용한다. `deadlift`, `romanian-deadlift`, `dumbbell-romanian-deadlift`, `incline-dumbbell-press`, `pec-deck`은 `start.webp`를 사용한다. 로터리 토르소는 스탠딩 트위스터로, 트레드밀은 달리기로 표시한다.
 
 | 종목 | 아이콘 키 | 원본 파일 |
 |---|---|---|

@@ -46,6 +46,56 @@ export function catalogEntry(items: CatalogItem[], exercise: Exercise) {
   return items.find(item => item.kind === exercise.kind && searchKey(item.name) === key)
 }
 
+// 종목 목록에 없는 기록은 이름과 운동 유형으로 그림만 보완한다.
+const additionalIcons = {
+  STRENGTH: new Map([
+    ['경사복근크런치', 'decline-crunch'],
+    ['덤벨런지', 'dumbbell-lunge'],
+    ['덤벨레터럴레이즈', 'lateral-raise'],
+    ['덤벨루마니안데드리프트', 'dumbbell-romanian-deadlift'],
+    ['덤벨해머컬', 'hammer-curl'],
+    ['데드리프트', 'deadlift'],
+    ['라잉레그레이즈', 'leg-raise'],
+    ['라잉레그컬', 'leg-curl'],
+    ['로우머신', 'machine-row'],
+    ['로터리토르소', 'standing-twister'],
+    ['로프푸시다운', 'pushdown'],
+    ['리버스바벨컬', 'reverse-curl'],
+    ['리버스펙덱', 'reverse-pec-deck'],
+    ['머신레터럴레이즈', 'machine-lateral-raise'],
+    ['바벨데드리프트', 'deadlift'],
+    ['바벨루마니안데드리프트', 'romanian-deadlift'],
+    ['바벨컬', 'barbell-curl'],
+    ['버티컬니레이즈', 'captains-chair-knee-raise'],
+    ['스탠딩레터럴레이즈', 'lateral-raise'],
+    ['스탠딩힙어브덕션', 'standing-hip-abduction'],
+    ['시티드딥스', 'seated-dip-machine'],
+    ['싯업', 'sit-up'],
+    ['앱도미널크런치', 'machine-abdominal-crunch'],
+    ['어시스트풀업', 'assisted-pull-up'],
+    ['원암덤벨로우', 'dumbbell-row'],
+    ['인클라인덤벨프레스', 'incline-dumbbell-press'],
+    ['인클라인체스트프레스', 'plate-loaded-incline-chest-press'],
+    ['케이블크런치', 'cable-crunch'],
+    ['클로즈그립벤치프레스', 'close-grip-bench-press'],
+    ['펙덱플라이', 'pec-deck'],
+    ['프리처컬', 'preacher-curl'],
+    ['힙어덕션', 'hip-adduction-machine'],
+    ['힙어브덕션', 'hip-abduction-machine'],
+  ]),
+  CARDIO: new Map([
+    ['러닝', 'run'],
+    ['로잉', 'rowing-machine'],
+    ['스텝밀', 'stairs'],
+    ['실내자전거', 'cycle'],
+    ['트레드밀', 'run'],
+  ])
+}
+
+export function exerciseIconKey(items: CatalogItem[], exercise: Exercise) {
+  return catalogEntry(items, exercise)?.icon_key ?? additionalIcons[exercise.kind].get(searchKey(exercise.name))
+}
+
 export interface Session extends Entry {
   exercises: Exercise[]
   condition_memo?: string | null

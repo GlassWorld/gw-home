@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { catalogEntry, groups, weights, indicatorKeys, indicators, type CatalogItem, type Session, type Measurement, type Indicator } from '../types/workout'
+import { catalogEntry, exerciseIconKey, groups, weights, indicatorKeys, indicators, type CatalogItem, type Session, type Measurement, type Indicator } from '../types/workout'
 import ExerciseIcon from './ExerciseIcon.vue'
 const props = defineProps<{ records: (Session | Measurement)[], busy: boolean, catalog: CatalogItem[] }>()
 defineEmits<{ edit: [Session | Measurement], remove: [Session | Measurement] }>()
@@ -25,7 +25,7 @@ function change(index: number, key: Indicator, value?: number | null) {
       <template v-if="'exercises' in entry">
         <div v-for="(ex,i) in entry.exercises" :key="i" class="detail">
           <div class="exercise-heading">
-            <ExerciseIcon :icon="catalogEntry(catalog, ex)?.icon_key" />
+            <ExerciseIcon :icon="exerciseIconKey(catalog, ex)" />
             <div><strong>{{ ex.name }}</strong> <small>{{ [ex.equipment,ex.body_part || catalogEntry(catalog,ex)?.category_name].filter(Boolean).join(' · ') }}</small></div>
           </div>
           <p v-if="ex.kind === 'CARDIO'">{{ ((ex.duration_seconds || 0)/60).toLocaleString('ko-KR') }}분 {{ ex.distance_km ? ex.distance_km + ' km' : '' }}</p>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ExerciseIcon from './ExerciseIcon.vue'
-import { catalogEntry, type CatalogItem, indicators, indicatorKeys, weights, type Indicator, type Measurement, type Session, type Stats } from '../types/workout'
+import { catalogEntry, exerciseIconKey, type CatalogItem, indicators, indicatorKeys, weights, type Indicator, type Measurement, type Session, type Stats } from '../types/workout'
 
 const props = defineProps<{ catalog: CatalogItem[], stats: Stats, sessions: Session[], measurements: Measurement[] }>()
 const emit = defineEmits<{ open: [string, boolean] }>()
@@ -10,7 +10,7 @@ const bodyKey = ref<Indicator>('weight_kg')
 const selected = ref('')
 const exercises = computed(() => props.sessions.flatMap(session => session.exercises.flatMap(exercise =>
   exercise.sets.map(set => ({
-    date: session.date, icon: catalogEntry(props.catalog,exercise)?.icon_key,
+    date: session.date, icon: exerciseIconKey(props.catalog, exercise),
     part: exercise.body_part || catalogEntry(props.catalog,exercise)?.category_name || '미분류', value: set.weight_kg, reps: set.reps,
     label: [exercise.name, exercise.equipment, weights[set.weight_type]].filter(Boolean).join(' · ')
   })))))
