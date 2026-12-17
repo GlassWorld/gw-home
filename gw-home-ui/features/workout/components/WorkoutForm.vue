@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { catalogEntry, groups, weights, type CatalogItem, type Exercise, type Session, type SetEntry } from '../types/workout'
+import { catalogEntry, exerciseIconKey, groups, weights, type CatalogItem, type Exercise, type Session, type SetEntry } from '../types/workout'
 import ExerciseIcon from './ExerciseIcon.vue'
 import ExercisePicker from './ExercisePicker.vue'
 
@@ -65,7 +65,7 @@ function submit() {
     <datalist id="recent-exercises"><option v-for="name in names" :key="name" :value="name" /></datalist>
     <fieldset v-for="(ex,index) in draft.exercises" :key="index" :disabled="busy" class="stack">
       <button v-if="catalog.length" type="button" class="pick" aria-haspopup="dialog" @click="picking = ex">
-        <ExerciseIcon :icon="catalogEntry(catalog, ex)?.icon_key" />
+        <ExerciseIcon :icon="exerciseIconKey(catalog, ex)" />
         <span>{{ catalogEntry(catalog, ex)?.category_name || '운동 종목' }} · 그림으로 선택</span>
         <span aria-hidden="true">›</span>
       </button>

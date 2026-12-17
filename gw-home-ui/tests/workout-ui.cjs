@@ -117,6 +117,13 @@ const service = http.createServer(async (req,res) => {
     }
     await page.setViewportSize({width:360,height:800})
     const picker = page.getByRole('button',{name:/그림으로 선택/})
+    await fill('운동 종목','바벨 데드 리프트')
+    await page.waitForFunction(()=>document.querySelector('.pick img[src$="/deadlift.webp"]')?.naturalWidth > 0)
+    await fill('운동 종목','어시스트 풀업')
+    await page.waitForFunction(()=>document.querySelector('.pick img[src$="/assisted-pull-up.webp"]')?.naturalWidth > 0)
+    await fill('운동 종목','러닝')
+    assert.equal(await picker.locator('img').count(),0)
+    await fill('운동 종목','')
     await picker.click()
     await click('하체')
     assert.equal(await page.locator('.options button').count(),1)
