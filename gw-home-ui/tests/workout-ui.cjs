@@ -16,6 +16,14 @@ let keyStatus = {}
 let issued = 0
 let catalogError = false
 let fail = false
+let requests = []
+let statsError = false
+const benchmark = process.argv.includes('--benchmark')
+const dateAt = offset => new Date(Date.UTC(2026,11,17 + offset)).toISOString().slice(0,10)
+const fixture = offset => ({
+  uuid:'session'+offset,date:dateAt(offset),exercises:[{name:'레그 프레스',kind:'STRENGTH',body_part:'하체',
+    sets:Array.from({length:3},()=>({weight_type:'TOTAL',weight_kg:50,reps:12,set_count:1}))}]
+})
 const service = http.createServer(async (req,res) => {
   res.setHeader('Access-Control-Allow-Origin', start)
   res.setHeader('Access-Control-Allow-Headers', 'authorization,content-type')
@@ -42,12 +50,23 @@ const service = http.createServer(async (req,res) => {
   if (url.pathname.endsWith('/accounts/me')) data = { login_id:'tester', role:'USER' }
   if (url.pathname.endsWith('/profiles/me')) data = { nickname:'테스트' }
   if (url.pathname.endsWith('/navigation-favorites')) data = { favorite_menus:['/workouts'] }
+  const from = url.searchParams.get('from'), to = url.searchParams.get('to')
+  const inRange = row => row.date >= from && row.date <= to
   if (kind === 'stats') {
     const totals = { days:1, sessions:1, sets:3, reps:36, volume_kg:1800, cardio_seconds:0, excluded_count:0 }
-    data = { totals, series:[{ date:url.searchParams.get('to'), totals }] }
+    if (statsError) { res.writeHead(503); return res.end(JSON.stringify({success:false})) }
+    if (!benchmark && rows.sessions.some(row=>inRange(row) && row.exercises.some(ex=>ex.sets.some(set=>set.weight_type==='BODY')))) totals.excluded_count=3
+    const counts = new Map()
+    for (const row of rows.sessions.filter(inRange)) counts.set(row.date,(counts.get(row.date)||0)+1)
+    const series = [...counts].map(([date,sessions])=>({date,totals:{...totals,sessions}})).reverse()
+    data = { totals:{...totals,days:series.length}, series }
   }
   if (rows[kind]) {
-    if (req.method === 'GET') data = { content:rows[kind], total_pages:1 }
+    if (req.method === 'GET') {
+      const list = rows[kind].filter(inRange)
+      const offset = (Number(url.searchParams.get('page'))-1)*100
+      data = { content:list.slice(offset,offset+100), total_pages:Math.ceil(list.length/100) }
+    }
     else if (fail) {
       res.writeHead(409)
       return res.end(JSON.stringify({ success:false, message:'저장 충돌' }))
@@ -61,7 +80,9 @@ const service = http.createServer(async (req,res) => {
       }
     }
   }
-  res.end(JSON.stringify({success:true,data}))
+  const result = JSON.stringify({success:true,data})
+  if (from) requests.push({kind,from,to,bytes:Buffer.byteLength(result)})
+  res.end(result)
 })
 
 ;(async () => {
@@ -83,6 +104,24 @@ const service = http.createServer(async (req,res) => {
     page.on('pageerror',err=>errors.push(err.message))
     const click = name => page.getByRole('button',{name,exact:true}).click()
     const fill = (name,value) => page.getByLabel(name,{exact:true}).fill(value)
+    if (benchmark) {
+      rows.sessions = Array.from({length:365},(_,index)=>fixture(-index))
+      rows.inbody = rows.sessions.map(({date,uuid})=>({uuid,date,weight_kg:70,condition:'UNKNOWN'}))
+      await page.goto(start+'/workouts?tab=charts&date='+dateAt(0))
+      const ready = page.locator('.bar, [data-chart-ready]').first()
+      await ready.waitFor()
+      for (const days of [30,90,365]) {
+        requests = []
+        const begin = performance.now()
+        await fill('시작일',dateAt(1-days))
+        await page.getByText('기간 합계 · 운동 '+days+'일',{exact:true}).waitFor()
+        await ready.waitFor()
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)))))
+        console.log(days, requests.length, requests.reduce((sum,item)=>sum+item.bytes,0), Math.round(performance.now()-begin))
+      }
+      assert.deepEqual(errors,[])
+      return
+    }
     await page.goto(start+'/workouts')
     await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{
       writeText:async value=>{ window.copiedKey=value }
@@ -153,12 +192,12 @@ const service = http.createServer(async (req,res) => {
     await click('인바디')
     await fill('체중 · kg','70.2')
     await click('인바디 등록')
-    await page.getByText('70.2 kg').waitFor()
+    await page.locator('.detail').getByText('70.2 kg').waitFor()
     for (const [width,height] of [[360,800],[390,844],[768,1024],[844,430],[1280,800],[1440,900]]) {
       await page.setViewportSize({width,height})
       for (const tab of ['일일 기록','인바디','차트']) {
         await click(tab)
-        await page.locator(tab === '차트' ? '.bar' : '.detail').first().waitFor()
+        await page.locator(tab === '차트' ? '[data-chart-ready]' : '.detail').first().waitFor()
         if (tab === '일일 기록') {
           await picker.click()
           await page.locator('.options').waitFor()
@@ -168,13 +207,16 @@ const service = http.createServer(async (req,res) => {
         }
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),tab+' '+width)
       }
+      const chart = page.getByLabel('차트 지표')
+      assert(await chart.evaluate(element=>element.clientWidth>=150))
+      assert(await page.locator('.bars').evaluate(element=>element.scrollWidth<=element.clientWidth+1))
       console.log('PASS',width,height)
     }
     await page.getByLabel('차트 지표').selectOption('exercise')
     await page.waitForFunction(()=>document.querySelector('article img[src$="leg-press.webp"]')?.naturalWidth > 0)
     await page.getByLabel('차트 지표').selectOption('body')
-    await page.getByText('70.2 kg').last().waitFor()
-    await page.getByText('표로 보기').click()
+    await page.getByRole('slider',{name:'체중 기록 선택'}).waitFor()
+    await page.getByText('표로 보기').first().click()
     await page.getByRole('cell',{name:'70.2 kg'}).waitFor()
     await click('일일 기록')
     await click('삭제')
@@ -199,6 +241,118 @@ const service = http.createServer(async (req,res) => {
     assert.equal(await page.getByLabel('운동 종목',{exact:true}).inputValue(),'개인 운동')
     assert.deepEqual(errors,[])
     console.log('PASS save retry, sets, edit, inbody, charts, delete')
+    const newer=fixture(-1), older=fixture(-8)
+    newer.exercises[0].sets=[8,10].map(reps=>({weight_type:'TOTAL',weight_kg:60,reps,set_count:1}))
+    older.updated_at='2026-12-09T12:00:00Z'
+    newer.next_memo='다음에는 11회'
+    older.exercises[0].sets=[{weight_type:'TOTAL',weight_kg:60,reps:8,set_count:1}]
+    const second={uuid:'second',date:newer.date,exercises:[
+      {name:'걷기',kind:'CARDIO',duration_seconds:300,sets:[]},
+      {name:'걷기',kind:'CARDIO',distance_km:2,sets:[]},
+      {name:'푸시업',kind:'STRENGTH',sets:[{weight_type:'BODY',weight_kg:null,reps:14,set_count:3}]},
+      {name:'레그 프레스',equipment:'기구 B',kind:'STRENGTH',sets:[{weight_type:'TOTAL',weight_kg:90,reps:6,set_count:1}]},
+      {name:'풀업',kind:'STRENGTH',sets:[10,15].map(weight_kg=>({weight_type:'ASSIST',weight_kg,reps:8,set_count:1}))}
+    ]}
+    rows.sessions=[newer,second,older]
+    rows.inbody=[
+      {uuid:'after',date:dateAt(-1),condition:'AFTER',weight_kg:72,body_fat_percent:20},
+      {uuid:'before',date:dateAt(-1),condition:'BEFORE',weight_kg:71.5,body_fat_percent:21.4,device_name:'기기 A'},
+      {uuid:'weight',date:dateAt(-3),condition:'BEFORE',weight_kg:71.8},
+      {uuid:'start',date:dateAt(-10),condition:'BEFORE',weight_kg:71,body_fat_percent:22.2}
+    ]
+    await page.goto(start+'/workouts?date='+dateAt(0))
+    await fill('운동 종목','레그 프레스')
+    await page.getByText(/다음에는 11회/).waitFor()
+    await fill('횟수','5')
+    assert(await page.getByRole('button',{name:'지난 세트 가져오기'}).isDisabled())
+    await fill('횟수','')
+    await click('지난 세트 가져오기')
+    assert.equal(await page.getByLabel('횟수').last().inputValue(),'10')
+    assert(await page.getByRole('button',{name:'지난 세트 가져오기'}).isDisabled())
+    assert.equal(rows.sessions.length,3)
+    await fill('기록 날짜',dateAt(-8))
+    await fill('운동 종목','레그 프레스')
+    await page.locator('.exercise-heading').first().waitFor()
+    assert.equal(await page.getByRole('button',{name:'지난 세트 가져오기'}).count(),0)
+    requests=[]
+    await click('차트')
+    const selectMetric = async value=>{
+      await page.getByLabel('차트 지표').selectOption(value)
+      await page.locator(value==='body' ? '[aria-label="인바디 변화"]' : '[data-chart-ready]').waitFor()
+    }
+    await page.getByText('기간 합계 · 운동 2일').waitFor()
+    assert.deepEqual(requests.map(item=>item.kind),['stats'])
+    await page.getByText('1일 · 2회',{exact:true}).first().waitFor()
+    const capture = async name=>{
+      if (process.argv.includes('--screenshots')) {
+        await page.setViewportSize({width:360,height:800})
+        await page.locator('main.workout').screenshot({path:path.join(require('node:os').tmpdir(),'gw-'+name+'.png')})
+        await page.setViewportSize({width:1440,height:900})
+      }
+    }
+    await capture('calendar')
+    await page.getByRole('button',{name:dateAt(-1)+' 2회'}).tap()
+    await page.getByText('하루 합계').waitFor()
+    await click('‹ 차트로 돌아가기')
+    assert.equal(await page.getByLabel('종료일').inputValue(),dateAt(0))
+    await selectMetric('exercise')
+    await page.getByText('같은 중량에서 2회 증가').first().waitFor()
+    await capture("exercise")
+    const slider=page.getByRole('slider')
+    await slider.press('ArrowLeft')
+    await slider.press('Enter')
+    await page.getByText('하루 합계').waitFor()
+    assert.equal(await page.getByLabel('기록 날짜').inputValue(),dateAt(-8))
+    await click('수정')
+    await fill('횟수','7')
+    await click('수정 저장')
+    await page.getByText('기록을 저장했습니다.').waitFor()
+    await click('‹ 차트로 돌아가기')
+    await page.getByText('같은 중량에서 3회 증가').first().waitFor()
+    const exercise=page.getByLabel('운동 종목',{exact:true})
+    await exercise.selectOption({label:'레그 프레스 · 기구 B · 전체 중량'})
+    await page.getByText('90 kg × 6회').first().waitFor()
+    await exercise.selectOption({label:'푸시업 · 맨몸'})
+    await page.locator('.trend strong').filter({hasText:'14회'}).waitFor()
+    await exercise.selectOption({label:'풀업 · 보조 중량'})
+    await page.getByText('보조 10 kg × 8회').first().waitFor()
+    await selectMetric('distance')
+    await page.getByText('2 km · 미입력 1건',{exact:true}).first().waitFor()
+    await selectMetric('volume')
+    await page.getByText(/부분 합계 · 중량 계산 불가 3세트 제외/).waitFor()
+    await page.getByLabel('집계 단위').selectOption({label:'월간'})
+    await page.getByText('월간 총 중량').waitFor()
+    assert.equal(await page.locator('.bars button').count(),3)
+    await selectMetric('part')
+    await page.getByText('미분류',{exact:true}).first().waitFor()
+    requests=[]
+    await selectMetric('body')
+    assert.deepEqual(requests.map(item=>item.kind),['inbody'])
+    await page.getByLabel('측정 조건 필터').selectOption('BEFORE')
+    await page.getByText('-0.8%p',{exact:true}).waitFor()
+    await page.getByLabel('인바디 지표').selectOption('body_fat_percent')
+    await capture('body')
+    await page.getByRole('slider',{name:'체지방률 기록 선택'}).press('Enter')
+    await page.waitForFunction(()=>document.activeElement?.id==='record-before')
+    await click('‹ 차트로 돌아가기')
+    await page.getByText('-0.8%p',{exact:true}).waitFor()
+    statsError=true
+    await page.getByLabel('차트 지표').selectOption('sets')
+    await page.getByText('기록을 불러오지 못했습니다.').waitFor()
+    statsError=false
+    await click('다시 시도')
+    await page.getByText('주간 근력 세트').waitFor()
+    await fill('시작일',dateAt(0))
+    await page.getByText('이 기간에 운동 기록이 없습니다.').waitFor()
+    await fill('시작일',dateAt(-366))
+    await page.getByText('조회 기간을 1일부터 366일 이내로 선택하세요.').waitFor()
+    rows.sessions=Array.from({length:101},(_,index)=>fixture(-index))
+    await fill('시작일',dateAt(-100))
+    await page.getByText('기간 합계 · 운동 101일').waitFor()
+    await selectMetric('part')
+    await page.locator('[data-chart-ready] strong').filter({hasText:'303세트'}).waitFor()
+    assert.deepEqual(errors,[])
+    console.log('PASS history, calendar, trends, return, conditions, retry, pagination')
   } finally {
     await browser?.close()
     server?.kill()

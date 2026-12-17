@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { catalogEntry, exerciseIconKey, groups, weights, type CatalogItem, type Exercise, type Session, type SetEntry } from '../types/workout'
+import { matchingExercise } from '../types/trends'
 import ExerciseIcon from './ExerciseIcon.vue'
 import ExercisePicker from './ExercisePicker.vue'
 
-const props = defineProps<{ day: string, original?: Session, busy: boolean, names: string[], catalog: CatalogItem[] }>()
+const props = defineProps<{ day: string, original?: Session, busy: boolean, recent: Session[], catalog: CatalogItem[] }>()
 const emit = defineEmits<{ save: [Session], cancel: [] }>()
 function blankSet(): SetEntry {
   return { reps: null, weight_kg: null, set_count: 1, weight_type: 'TOTAL' }
@@ -16,6 +17,27 @@ const draft = ref<Session>(props.original
   : { uuid: '', date: props.day, exercises: [blankExercise()] })
 const warning = ref('')
 const picking = ref<Exercise>()
+
+const names = computed(()=>[...new Set(props.recent.flatMap(row=>row.exercises.map(item=>item.name)))])
+const suggestions = computed(()=>draft.value.exercises.map(exercise=>{
+  if (!exercise.name.trim() || exercise.kind!=='STRENGTH') return
+  const type=exercise.sets[0]?.weight_type
+  for (const row of props.recent) {
+    const sets=row.exercises.filter(item=>matchingExercise(exercise,item))
+      .flatMap(item=>item.sets.filter(set=>set.weight_type===type))
+    if (sets.length) return {date:row.date, memo:row.next_memo, sets:groups(sets)}
+  }
+}))
+function canCopy(exercise: Exercise) {
+  const [set] = exercise.sets
+  // 숫자 입력을 지운 직후에는 v-model.number가 빈 문자열을 반환한다.
+  return exercise.sets.length === 1 && set?.set_count === 1
+    && typeof set.reps !== 'number' && typeof set.weight_kg !== 'number'
+}
+function copySets(exercise: Exercise,index:number) {
+  const suggestion=suggestions.value[index]
+  if (suggestion && canCopy(exercise)) exercise.sets=suggestion.sets.map(set=>({...set}))
+}
 
 function choose(item: CatalogItem) {
   const ex = picking.value
@@ -76,6 +98,14 @@ function submit() {
         </select></label>
       </div>
       <template v-if="ex.kind === 'STRENGTH'">
+        <div v-if="suggestions[index]" class="previous">
+          <small>{{ suggestions[index]?.date }} · 직전 기록</small>
+          <p v-for="(item,line) in suggestions[index]?.sets" :key="line">
+            {{ item.weight_kg==null ? '' : item.weight_kg+' kg · ' }}{{ item.reps ? item.reps+'회 · ' : '' }}{{ item.set_count }}세트
+          </p>
+          <small v-if="suggestions[index]?.memo">다음 운동 · {{ suggestions[index]?.memo }}</small>
+          <CommonBaseButton size="small" variant="secondary" :disabled="!canCopy(ex)" @click="copySets(ex,index)">지난 세트 가져오기</CommonBaseButton>
+        </div>
         <div v-for="(set,position) in ex.sets" :key="position" class="stack">
           <div class="columns">
             <label>횟수<input v-model.number="set.reps" inputmode="numeric" type="number" min="1" max="100000" placeholder="회"></label>
@@ -117,6 +147,8 @@ function submit() {
 </template>
 
 <style scoped>
+.previous { padding:12px; background:var(--color-surface-muted); border-left:2px solid var(--color-primary); }
+.previous button { margin-top:8px; }
 .pick { display:flex; align-items:center; gap:12px; border:1px solid var(--color-border-strong); background:var(--color-surface-muted); padding:6px 12px 6px 6px; border-radius:8px; color:var(--color-primary-strong); font:inherit; font-weight:600; cursor:pointer; }
 .pick:hover { border-color:var(--color-primary); }
 .pick span:last-child { margin-left:auto; font-size:22px; }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { catalogEntry, exerciseIconKey, groups, weights, indicatorKeys, indicators, type CatalogItem, type Session, type Measurement, type Indicator } from '../types/workout'
+import { difference, measurementLabel } from '../types/trends'
 import ExerciseIcon from './ExerciseIcon.vue'
 const props = defineProps<{ records: (Session | Measurement)[], busy: boolean, catalog: CatalogItem[] }>()
 defineEmits<{ edit: [Session | Measurement], remove: [Session | Measurement] }>()
@@ -7,14 +8,13 @@ function change(index: number, key: Indicator, value?: number | null) {
   if (value == null) return ''
   const prev = props.records.slice(index+1).find((row): row is Measurement => 'condition' in row && row[key] != null)
   if (!prev) return ''
-  const diff = Number((value - prev[key]!).toFixed(3))
-  return prev.date + ' 대비 ' + (diff > 0 ? '+' : '') + diff + (key === 'body_fat_percent' ? '%p' : '')
+  return prev.date + ' 대비 ' + difference(key,value,prev[key]!)
 }
 </script>
 <template>
   <div class="stack">
     <CommonBaseState v-if="!records.length" state="empty" message="등록한 기록이 없습니다." />
-    <article v-for="(entry,index) in records" :key="entry.uuid" class="content-panel panel stack">
+    <article v-for="(entry,index) in records" :key="entry.uuid" :id="'record-'+entry.uuid" tabindex="-1" class="content-panel panel stack">
       <div class="line">
         <h3>{{ entry.date }}</h3>
         <div class="line">
@@ -39,7 +39,7 @@ function change(index: number, key: Indicator, value?: number | null) {
         <p v-if="entry.next_memo">다음 운동 · {{ entry.next_memo }}</p>
       </template>
       <template v-else>
-        <small>{{ { BEFORE:'운동 전', AFTER:'운동 후', UNKNOWN:'측정 조건 미상' }[entry.condition] }} {{ entry.device_name }}</small>
+        <small>{{ measurementLabel(entry) }}</small>
         <template v-for="key in indicatorKeys" :key="key">
           <div v-if="entry[key] != null" class="detail">
             <div class="line"><span>{{ indicators[key][0] }}</span><strong>{{ entry[key] }} {{ indicators[key][1] }}</strong></div>
