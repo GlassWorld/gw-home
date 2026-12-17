@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import InbodyTrends from '~/features/workout/components/InbodyTrends.vue'
+import { metrics, monday, type Metric, type Point } from '~/features/workout/types/trends'
 import WorkoutApiKey from '~/features/workout/components/WorkoutApiKey.vue'
 import WorkoutForm from '~/features/workout/components/WorkoutForm.vue'
 import InbodyForm from '~/features/workout/components/InbodyForm.vue'
 import WorkoutCharts from '~/features/workout/components/WorkoutCharts.vue'
 import WorkoutRecords from '~/features/workout/components/WorkoutRecords.vue'
-import { localDate, shiftDate, type CatalogItem, type Measurement, type Session, type Stats } from '~/features/workout/types/workout'
+import { localDate, shiftDate, type Indicator, type CatalogItem, type Measurement, type Session, type Stats } from '~/features/workout/types/workout'
 
 definePageMeta({ middleware: 'auth' })
 const api = useWorkoutApi()
@@ -21,16 +23,31 @@ const route = useRoute()
 const tabs = { sessions: '일일 기록', inbody: '인바디', charts: '차트' }
 const tab = ref<keyof typeof tabs>(route.query.tab === 'inbody' ? 'inbody' : route.query.tab === 'charts' ? 'charts' : 'sessions')
 const day = ref(typeof route.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.date) ? route.query.date : localDate())
-const from = ref(day.value.slice(0,7) + '-01')
+const to = ref(day.value)
+const from = ref(shiftDate(monday(to.value),-49))
+const metric = ref<Metric>('attendance')
+const period = ref('')
+const exercise = ref('')
+const monthly = ref(false)
+const month = ref(to.value.slice(0,7))
+const indicator = ref<Indicator>('weight_kg')
+const condition = ref<Measurement['condition'] | ''>('')
+const bodyDays = ref(90)
+const bodyStart = computed(()=>tab.value==='charts' ? from.value : day.value && shiftDate(day.value,1-bodyDays.value))
+const recent = ref<Session[]>([])
+const chartScroll = ref<number>()
+let restore: number | undefined
+let target = ''
+const chartBody = computed(()=>tab.value==='charts' && metric.value==='body')
 const sessions = ref<Session[]>([])
 const measurements = ref<Measurement[]>([])
 const stats = ref<Stats>()
 const previous = ref<Stats>()
 const comparison = computed(() => {
-  if (tab.value !== 'charts' || !day.value || from.value !== day.value.slice(0,7) + '-01') return
+  if (chartBody.value || tab.value !== 'charts' || !to.value || from.value !== to.value.slice(0,7) + '-01') return
   const last = shiftDate(from.value, -1)
   const start = last.slice(0,7) + '-01'
-  const end = shiftDate(start, Math.min(Number(day.value.slice(-2)), Number(last.slice(-2))) - 1)
+  const end = shiftDate(start, Math.min(Number(to.value.slice(-2)), Number(last.slice(-2))) - 1)
   return { start, end }
 })
 const loading = ref(true)
@@ -41,7 +58,6 @@ const notice = ref('')
 const editing = ref<Session | Measurement>()
 const removing = ref<Session | Measurement>()
 const formKey = ref(0)
-const names = computed(() => [...new Set(sessions.value.flatMap(row => row.exercises.map(item => item.name)))])
 const records = computed(() => tab.value === 'sessions' ? sessions.value : measurements.value)
 let sequence = 0
 
@@ -49,19 +65,26 @@ async function load() {
   const id = ++sequence
   loading.value = true
   loadError.value = ''
-  const end = day.value
+  const end = tab.value==='charts' ? to.value : day.value
   const start = tab.value === 'charts' ? from.value : end
   try {
     if (!start || !end || start > end || shiftDate(start,365) < end) {
       loadError.value = '조회 기간을 1일부터 366일 이내로 선택하세요.'
       return
     }
-    const period = comparison.value
+    const priorPeriod = comparison.value
+    const detail = tab.value==='sessions' || (tab.value==='charts' && ['part','exercise','distance'].includes(metric.value))
+    const bodyOnly = tab.value==='inbody' || chartBody.value
+    if (tab.value==='sessions') {
+      void api.sessions(shiftDate(end,-30),shiftDate(end,-1)).then(rows=>{
+        if (id===sequence) recent.value=rows
+      }).catch(()=>{ /* 이전 기록이 없어도 직접 입력할 수 있다. */ })
+    }
     const [work, body, totals, prior] = await Promise.all([
-      tab.value === 'inbody' ? [] : api.sessions(start,end),
-      tab.value === 'sessions' ? [] : api.measurements(tab.value === 'charts' ? start : shiftDate(end,-365), end),
-      tab.value === 'inbody' ? undefined : api.stats(start,end),
-      period ? api.stats(period.start,period.end) : undefined
+      detail ? api.sessions(start,end) : [],
+      bodyOnly ? api.measurements(chartBody.value ? start : shiftDate(end,-365), end) : [],
+      bodyOnly ? undefined : api.stats(start,end),
+      priorPeriod ? api.stats(priorPeriod.start,priorPeriod.end) : undefined
     ])
     if (id !== sequence) return
     sessions.value = work
@@ -71,7 +94,15 @@ async function load() {
   } catch {
     if (id === sequence) loadError.value = '기록을 불러오지 못했습니다.'
   } finally {
-    if (id === sequence) loading.value = false
+    if (id === sequence) {
+      loading.value = false
+      await nextTick()
+      if (id !== sequence) return
+      if (restore != null) window.scrollTo({top:restore,behavior:'instant'})
+      if (target) focusRecord(target)
+      target = ''
+      restore = undefined
+    }
   }
 }
 
@@ -81,9 +112,35 @@ function reset() {
   error.value = ''
   notice.value = ''
 }
-function openDate(date: string, body: boolean) {
-  tab.value = body ? 'inbody' : 'sessions'
-  day.value = date
+function focusRecord(id:string) {
+  const element = document.getElementById(id)
+  element?.focus({preventScroll:true})
+  element?.scrollIntoView({block:'center'})
+}
+function openDate(date:string, body=false, id='') {
+  if (tab.value==='charts') chartScroll.value=window.scrollY
+  target=id
+  tab.value=body ? 'inbody' : 'sessions'
+  day.value=date
+  if (!id) window.scrollTo({top:0})
+}
+function showMeasurement(point:Point) {
+  const id='record-'+point.uuid
+  if (tab.value==='charts') openDate(point.date,true,id)
+  else focusRecord(id)
+}
+function register() {
+  if (tab.value==='charts') openDate(to.value,true,'measurement-form')
+  else focusRecord('measurement-form')
+}
+function selectTab(key:keyof typeof tabs) {
+  if (key==='charts' && chartScroll.value!=null) restore=chartScroll.value
+  chartScroll.value=undefined
+  tab.value=key
+}
+function expandBody() {
+  if (chartBody.value) from.value=shiftDate(to.value,-364)
+  else bodyDays.value=365
 }
 function edit(entry: Session | Measurement) {
   day.value = entry.date
@@ -91,7 +148,8 @@ function edit(entry: Session | Measurement) {
   error.value = ''
   notice.value = ''
   formKey.value++
-  window.scrollTo({top:0})
+  if ('condition' in entry) void nextTick(()=>focusRecord('measurement-form'))
+  else window.scrollTo({top:0})
 }
 async function write(entry: Session | Measurement, remove = false) {
   if (busy.value) return
@@ -113,7 +171,12 @@ async function write(entry: Session | Measurement, remove = false) {
   } finally { busy.value = false }
 }
 function refresh() { if (!busy.value && !editing.value) void load() }
-watch([day,tab,from], () => {
+watch([from,to],()=>{
+  period.value=''
+  month.value=to.value.slice(0,7)
+})
+watch([day,tab],()=>{ recent.value=[] })
+watch([day,tab,from,to,metric], () => {
   if (editing.value?.date !== day.value || tab.value !== (editing.value && 'exercises' in editing.value ? 'sessions' : 'inbody')) reset()
   void load()
 })
@@ -130,30 +193,48 @@ onUnmounted(() => window.removeEventListener('focus', refresh))
     <header class="line"><h1>운동 관리</h1><div class="line"><WorkoutApiKey /><CommonBaseButton variant="secondary" :disabled="busy || loading" @click="load">새로고침</CommonBaseButton></div></header>
     <nav class="line" aria-label="운동 관리">
       <CommonBaseButton v-for="(label,key) in tabs" :key="key" class="grow" :variant="tab === key ? 'primary' : 'secondary'"
-        :aria-pressed="tab === key" :disabled="busy" @click="tab = key">{{ label }}</CommonBaseButton>
+        :aria-pressed="tab === key" :disabled="busy" @click="selectTab(key)">{{ label }}</CommonBaseButton>
     </nav>
-    <div v-if="tab === 'charts'" class="line">
-      <CommonBaseButton variant="secondary" :disabled="!day" @click="from = shiftDate(day,-6)">최근 7일</CommonBaseButton>
-      <CommonBaseButton variant="secondary" :disabled="!day" @click="from = day.slice(0,7) + '-01'">월초부터</CommonBaseButton>
-    </div>
-    <div class="line">
-      <label v-if="tab === 'charts'" class="grow">시작일<input v-model="from" type="date"></label>
-      <CommonBaseButton v-else aria-label="전날" variant="secondary" :disabled="!day || busy" @click="day = shiftDate(day,-1)">‹</CommonBaseButton>
-      <label class="grow">{{ tab === 'charts' ? '종료일' : '기록 날짜' }}<input v-model="day" type="date" :disabled="busy" required></label>
-      <CommonBaseButton v-if="tab !== 'charts'" aria-label="다음 날" variant="secondary" :disabled="!day || busy" @click="day = shiftDate(day,1)">›</CommonBaseButton>
+    <CommonBaseButton v-if="chartScroll!=null" variant="secondary" :disabled="busy" @click="selectTab('charts')">‹ 차트로 돌아가기</CommonBaseButton>
+    <template v-if="tab === 'charts'">
+      <div class="line wrap">
+        <select v-model="metric" aria-label="차트 지표" class="metric">
+          <option v-for="(label,key) in metrics" :key="key" :value="key">{{ label }}</option>
+        </select>
+        <div class="line wrap">
+          <CommonBaseButton variant="secondary" :disabled="!to" @click="from=shiftDate(to,-6)">최근 7일</CommonBaseButton>
+          <CommonBaseButton variant="secondary" :disabled="!to" @click="from=to.slice(0,7)+'-01'">월초부터</CommonBaseButton>
+          <CommonBaseButton variant="secondary" :disabled="!to" @click="from=shiftDate(monday(to),-49)">최근 8주</CommonBaseButton>
+        </div>
+      </div>
+      <div class="columns pair">
+        <label>시작일<input v-model="from" type="date"></label>
+        <label>종료일<input v-model="to" type="date" required></label>
+      </div>
+    </template>
+    <div v-else class="line">
+      <CommonBaseButton aria-label="전날" variant="secondary" :disabled="!day || busy" @click="day = shiftDate(day,-1)">‹</CommonBaseButton>
+      <label class="grow">기록 날짜<input v-model="day" type="date" :disabled="busy" required></label>
+      <CommonBaseButton aria-label="다음 날" variant="secondary" :disabled="!day || busy" @click="day = shiftDate(day,1)">›</CommonBaseButton>
     </div>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <p v-if="notice" role="status" class="success">{{ notice }}</p>
     <CommonBaseState v-if="catalogError && tab !== 'inbody'" state="error"
       message="종목 그림을 불러오지 못했습니다. 종목명은 직접 입력할 수 있습니다." action-label="다시 시도" @action="loadCatalog" />
+    <InbodyTrends v-if="(tab==='inbody' || chartBody) && !loading && !loadError" v-model:indicator="indicator" v-model:condition="condition"
+      :rows="measurements" :start="bodyStart" :end="chartBody ? to : day" @open="showMeasurement" @register="register" @expand="expandBody">
+      <select v-if="!chartBody" v-model="bodyDays" aria-label="인바디 기간">
+        <option v-for="days in [30,90,180,365]" :key="days" :value="days">{{ days===365 ? '최근 1년' : '최근 '+days+'일' }}</option>
+      </select>
+    </InbodyTrends>
     <div class="layout" :class="{ chart: tab === 'charts' }">
       <WorkoutForm :catalog="catalog" v-if="tab === 'sessions'" :key="'s'+formKey" :original="editing && 'exercises' in editing ? editing : undefined"
-        :day="day" :names="names" :busy="busy || !day" @save="write" @cancel="reset" />
-      <InbodyForm v-else-if="tab === 'inbody'" :key="'m'+formKey" :original="editing && 'condition' in editing ? editing : undefined"
+        :day="day" :recent="recent" :busy="busy || !day" @save="write" @cancel="reset" />
+      <InbodyForm id="measurement-form" tabindex="-1" v-else-if="tab === 'inbody'" :key="'m'+formKey" :original="editing && 'condition' in editing ? editing : undefined"
         :day="day" :busy="busy || !day" @save="write" @cancel="reset" />
       <CommonBaseState v-if="loading" state="loading" message="기록을 불러오는 중입니다." />
       <CommonBaseState v-else-if="loadError" state="error" :message="loadError" action-label="다시 시도" @action="load" />
-      <div v-else class="stack">
+      <div v-else-if="!chartBody" class="stack">
         <article v-if="stats" class="content-panel panel stack">
           <h2>{{ tab === 'charts' ? '기간 합계 · 운동 ' + stats.totals.days + '일' : '하루 합계' }}</h2>
           <div class="columns">
@@ -168,9 +249,13 @@ onUnmounted(() => window.removeEventListener('focus', refresh))
             <p>운동일 {{ (stats.totals.days - previous.totals.days).toLocaleString('ko-KR',{signDisplay:'exceptZero'}) }}일 ·
               세트 {{ (stats.totals.sets - previous.totals.sets).toLocaleString('ko-KR',{signDisplay:'exceptZero'}) }}개 ·
               중량 {{ (stats.totals.volume_kg - previous.totals.volume_kg).toLocaleString('ko-KR',{signDisplay:'exceptZero'}) }} kg</p>
+            <small v-if="stats.totals.excluded_count || previous.totals.excluded_count">중량 제외 세트 · 이번 {{ stats.totals.excluded_count }}개 / 이전 {{ previous.totals.excluded_count }}개</small>
           </div>
         </article>
-        <WorkoutCharts :catalog="catalog" v-if="tab === 'charts' && stats" :stats="stats" :sessions="sessions" :measurements="measurements" @open="openDate" />
+        <article v-if="tab==='charts' && stats" class="content-panel panel">
+          <WorkoutCharts v-model:exercise="exercise" v-model:month="month" v-model:period="period" v-model:monthly="monthly"
+            :catalog="catalog" :stats="stats" :sessions="sessions" :start="from" :end="to" :metric="metric" @open="openDate" />
+        </article>
         <template v-else>
           <h2 v-if="tab === 'inbody'">측정 이력 · 최근 1년</h2>
           <WorkoutRecords :catalog="catalog" :records="records" :busy="busy" @edit="edit" @remove="removing = $event" />
@@ -198,6 +283,12 @@ onUnmounted(() => window.removeEventListener('focus', refresh))
 .workout .stack, .workout .layout { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; align-content:start; }
 .workout .layout { align-items:start; }
 .workout .line { display:flex; align-items:center; gap:8px; justify-content:space-between; }
+.workout .metric { flex:1 0 165px; }
+.workout .wrap { flex-wrap:wrap; }
+.workout .day-link { background:transparent; color:var(--color-primary); border:none; min-height:44px; padding:0; cursor:pointer; }
+.workout table { width:100%; border-collapse:collapse; }
+.workout th,.workout td { text-align:left; padding:8px 0; border-bottom:1px solid var(--color-border); }
+.workout th:last-child,.workout td:last-child { text-align:right; }
 .workout .grow { flex:1; min-width:0; }
 .workout .columns { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
 .workout .columns.pair { grid-template-columns:repeat(2,minmax(0,1fr)); }
