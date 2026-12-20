@@ -40,20 +40,43 @@ public class WorkoutService {
         return row == null ? new Rules(null, null) : new Rules(row.getRuleTxt(), row.getUpdatedAt());
     }
 
+    // 조회 시점과 현재 문서가 일치할 때만 요청한 부분을 변경한다.
+    @Transactional
+    public Rules patchRules(String login, ObjectNode changes) {
+        return owned("patchRules", login, true, owner -> {
+            var current = readRules(owner);
+            boolean create = "create".equals(changes.path("action").textValue());
+            if (create) {
+                if (current.content() != null) throw conflict();
+            } else {
+                var version = convert.patchVersion(changes);
+                if (current.updatedAt() == null || !version.isEqual(current.updatedAt())) throw conflict();
+            }
+            String content = convert.editRules(current.content(), changes);
+            if (content == null) {
+                if (mapper.retireRules(owner, current.updatedAt(), login) != 1) throw conflict();
+                return readRules(owner);
+            }
+            return persistRules(owner, login, new Rules(content, current.updatedAt()));
+        });
+    }
+
     // 계정 잠금과 수정 시각으로 최초 등록 중복 및 다른 화면의 변경 유실을 막는다.
     @Transactional
     public Rules saveRules(String login, Rules input) {
-        return owned("saveRules", login, true, owner -> {
-            var row = WktRuleVo.builder().mbrAcctIdx(owner).ruleTxt(input.content())
-                    .updatedAt(input.updatedAt()).createdBy(login).updatedBy(login).build();
-            if (input.updatedAt() == null) {
-                if (mapper.selectRules(owner) != null) throw conflict();
-                mapper.insertRules(row);
-            } else if (mapper.updateRules(row) != 1) {
-                throw conflict();
-            }
-            return readRules(owner);
-        });
+        return owned("saveRules", login, true, owner -> persistRules(owner, login, input));
+    }
+
+    private Rules persistRules(long owner, String login, Rules input) {
+        var row = WktRuleVo.builder().mbrAcctIdx(owner).ruleTxt(input.content())
+                .updatedAt(input.updatedAt()).createdBy(login).updatedBy(login).build();
+        if (input.updatedAt() == null) {
+            if (mapper.selectRules(owner) != null) throw conflict();
+            mapper.insertRules(row);
+        } else if (mapper.updateRules(row) != 1) {
+            throw conflict();
+        }
+        return readRules(owner);
     }
 
     // 로그인 계정에 공통 운동 종목과 기본 입력 기준을 제공한다.

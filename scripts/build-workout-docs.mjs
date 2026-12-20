@@ -7,6 +7,7 @@ const guide = readFileSync('docs/backend/workout-gpt.md','utf8')
 const nginx = readFileSync('deploy/frontend/conf.d/home.conf','utf8')
 const output = 'deploy/frontend/build/workout'
 const routes = {
+  update_workout_rules:['patch','rules','운동 규칙 편집'],
   get_workout_rules:['get','rules','개인 운동 규칙'],
   get_workout_catalog:['get','catalog','운동 종목'],
   list_workout_sessions:['get','sessions','운동 이력'],
@@ -26,9 +27,9 @@ const {tools} = (await response.json()).result
 assert.deepEqual(tools.map(t=>t.name).sort(),Object.keys(routes).sort())
 const rules = [...nginx.matchAll(/"~(\^(?:GET|POST|PATCH):\/api\/v1\/workout-tools\/[^"]+\$)" 1;/g)]
   .map(match=>new RegExp(match[1]))
-assert.equal(rules.length,3)
+assert.equal(rules.length,4)
 const allowed = route=>rules.some(rule=>rule.test(route))
-for(const denied of ['POST:/rules','PUT:/rules','DELETE:/sessions','POST:/stats','GET:/api-key','PATCH:/inbody','GET:/sessions/extra']){
+for(const denied of ['POST:/rules','PUT:/rules','DELETE:/rules','PATCH:/rules/extra','DELETE:/sessions','POST:/stats','GET:/api-key','PATCH:/inbody','GET:/sessions/extra']){
   assert(!allowed(denied.replace(':',':'+new URL(base).pathname)))
 }
 const schemas = Object.fromEntries(tools.map(t=>[t.name,t.inputSchema]))
@@ -95,7 +96,7 @@ const spec = {
     description:'Home HTTP 계약. GPT 도구의 request_id는 연결 서버가 uuid로 변환한다. 직접 호출 시 동일한 uuid로 재시도한다.'},
   servers:[{url:base}],paths:{},components:{securitySchemes,schemas:types}
 }
-const cards=[]
+const cards={get:[],post:[],patch:[]}
 for(const [name,[method,path,title]] of Object.entries(routes)) {
   const verb=method.toUpperCase()
   const read=method==='get'
@@ -103,7 +104,7 @@ for(const [name,[method,path,title]] of Object.entries(routes)) {
   assert(guide.split('\n').some(line=>line.includes(name)&&line.includes(verb+' /'+path+' |')))
   const route=verb+':'+new URL(base).pathname+'/'+path
   assert(allowed(route.replace('{uuid}','12345678-1234-4321-8765-123456789abc')),route)
-  const data=read?results[path]:object({uuid,date,totals:path.startsWith('sessions')?ref('Totals'):nullable(ref('Totals'))})
+  const data=read||path==='rules'?results[path]:object({uuid,date,totals:path.startsWith('sessions')?ref('Totals'):nullable(ref('Totals'))})
   const operation={operationId:name,summary:title,security:[{workoutKey:[]}],
     responses:{200:{description:'성공',content:{'application/json':{schema:object({success:{type:'boolean'},data,message:nullable(text)},['success','data'])}}},
       400:{description:'입력값 오류'},401:{description:'인증 키 누락 또는 불일치'},403:{description:'계정 접근 불가'}}}
@@ -113,6 +114,20 @@ for(const [name,[method,path,title]] of Object.entries(routes)) {
     }))
     if(path==='rules') operation.description='계정별 운동 계획 기준. 미등록이면 두 필드가 모두 null이다.'
     else if(path!=='catalog') operation.description='현지 날짜 양끝 포함 최대 366일. MCP 목록은 페이지당 최대 20건이다.'
+  }else if(path==='rules'){
+    const variants = [
+      ['create',['after']], ['append',['updated_at','after']],
+      ['replace',['updated_at','before','after']], ['remove',['updated_at','before']]
+    ]
+    const oneOf=variants.map(([action,fields])=>{
+      const properties={action:{type:'string',const:action}}
+      for(const field of fields) properties[field]=schema.properties[field]
+      if(action==='remove') properties.confirm_all={type:'boolean',const:true}
+      return {...object(properties,['action',...fields]),additionalProperties:false}
+    })
+    operation.description=tools.find(t=>t.name===name).description
+    operation.requestBody={required:true,content:{'application/json':{schema:{oneOf}}}}
+    operation.responses[409]={description:'최초 등록 중복 또는 버전 충돌. 재조회 후 대조'}
   }else if(method==='patch'){
     const {uuid:identifier,...properties}=schema.properties
     operation.parameters=[{name:'uuid',in:'path',required:true,schema:identifier}]
@@ -128,7 +143,7 @@ for(const [name,[method,path,title]] of Object.entries(routes)) {
   }
   const group=spec.paths['/'+path]??={}
   group[method]=operation
-  cards.push(`<article><header><b class="${method}">${verb}</b><code>/${path}</code><strong>${title}</strong></header>
+  cards[method].push(`<article><header><b class="${method}">${verb}</b><code>/${path}</code><strong>${title}</strong></header>
     <p>${tools.find(t=>t.name===name).description}</p><code>${name}</code></article>`)
 }
 
@@ -150,11 +165,11 @@ p{color:#425962;font-size:15px}b{font:700 13px monospace;padding:5px 8px;border-
 <code>${base}</code>
 <p>기록 조회·등록·수정에는 인증이 필요합니다. GPT에서는 연결된 도구를 사용하세요.</p>
 <nav><a href="llms.txt">GPT용 지침과 예시</a><a href="openapi.json">OpenAPI 명세</a></nav>
-<h2>조회</h2><section>${cards.slice(0,4).join('')}</section>
-<h2>등록</h2><section>${cards.slice(4,6).join('')}</section>
+<h2>조회</h2><section>${cards.get.join('')}</section>
+<h2>등록</h2><section>${cards.post.join('')}</section>
 <p>GPT는 등록할 때 request_id를 보내고 연결 서버가 이를 UUID로 변환합니다. 재시도할 때는 같은 번호와 내용을 유지하세요.</p>
-<h2>부분 수정</h2><section>${cards.slice(6).join('')}</section>
-<p>조회한 UUID와 updated_at을 그대로 사용하세요. 충돌이 발생하면 최신 기록을 확인하세요. 삭제는 지원하지 않습니다.</p>
+<h2>기록 수정과 규칙 편집</h2><section>${cards.patch.join('')}</section>
+<p>운동·인바디 수정은 조회한 UUID와 updated_at이 필요하며 기록 삭제는 지원하지 않습니다. 규칙은 UUID 없이 편집하며 전체 삭제는 별도 확인이 필요합니다.</p>
 </main></html>`
 mkdirSync(output,{recursive:true})
 writeFileSync(output+'/index.html',html)

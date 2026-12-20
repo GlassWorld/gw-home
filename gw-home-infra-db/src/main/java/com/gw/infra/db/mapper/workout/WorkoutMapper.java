@@ -4,6 +4,7 @@ import com.gw.share.vo.workout.*;
 import com.gw.share.jvo.workout.WktSessJvo;
 import com.gw.share.jvo.workout.WorkoutCatalogJvo;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -13,6 +14,7 @@ public interface WorkoutMapper {
     WktRuleVo selectRules(@Param("owner") long owner);
     int insertRules(WktRuleVo rules);
     int updateRules(WktRuleVo rules);
+    int retireRules(@Param("owner") long owner, @Param("version") OffsetDateTime version, @Param("login") String login);
     WktApiKeyVo selectActiveKey(@Param("owner") long owner);
     String selectKeyLogin(@Param("hash") String hash);
     int insertKey(WktApiKeyVo key);

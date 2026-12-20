@@ -27,6 +27,45 @@ public class WorkoutConvert {
             "body_fat_kg", "body_fat_percent", "bmi", "basal_metabolic_rate_kcal", "visceral_fat_level",
             "score", "waist_hip_ratio", "condition", "device_name", "memo");
 
+    // 문서에서 정확히 한 번 나타나는 원문만 교체한다. null은 확인된 전체 삭제다.
+    public String editRules(String current, ObjectNode changes) {
+        String action = changes.path("action").textValue();
+        String before = changes.path("before").textValue();
+        String after = changes.path("after").textValue();
+        if (action == null) invalid();
+        String result;
+        switch (action) {
+            case "create" -> {
+                if (changes.size() != 2 || current != null) invalid();
+                result = after;
+            }
+            case "append" -> {
+                if (changes.size() != 3 || after == null || after.isBlank() || current.contains(after)) invalid();
+                result = current + (current.endsWith("\n") ? "" : "\n") + after;
+            }
+            case "replace", "remove" -> {
+                if (before == null || before.isBlank()) invalid();
+                int index = current.indexOf(before);
+                if (index < 0 || index != current.lastIndexOf(before)) invalid();
+                boolean remove = action.equals("remove");
+                if (remove) {
+                    after = "";
+                } else if (changes.size() != 4 || after == null || after.isBlank() || before.equals(after)) {
+                    invalid();
+                }
+                result = current.substring(0, index) + after + current.substring(index + before.length());
+                if (remove && result.isBlank()) {
+                    if (changes.size() != 4 || !changes.path("confirm_all").booleanValue()) invalid();
+                    return null;
+                }
+                if (remove && changes.size() != 3) invalid();
+            }
+            default -> throw new BusinessException(ErrorCode.BAD_REQUEST);
+        }
+        if (result == null || result.isBlank() || result.length() > 20000 || result.indexOf(0) >= 0) invalid();
+        return result;
+    }
+
     public OffsetDateTime patchVersion(ObjectNode changes) {
         if (!changes.path("updated_at").isTextual() || changes.size() < 2) invalid();
         try {

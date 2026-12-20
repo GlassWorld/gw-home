@@ -30,7 +30,7 @@ public class WorkoutToolSecurity {
                         .requestMatchers(HttpMethod.GET, "/api/v1/workout-tools/rules", "/api/v1/workout-tools/catalog", "/api/v1/workout-tools/sessions",
                                 "/api/v1/workout-tools/inbody", "/api/v1/workout-tools/stats").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/workout-tools/sessions", "/api/v1/workout-tools/inbody").authenticated()
-                        .requestMatchers(HttpMethod.PATCH, "/api/v1/workout-tools/sessions/{uuid}",
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/workout-tools/rules", "/api/v1/workout-tools/sessions/{uuid}",
                                 "/api/v1/workout-tools/inbody/{uuid}").authenticated()
                         .anyRequest().denyAll())
                 .addFilterBefore(new OncePerRequestFilter() {

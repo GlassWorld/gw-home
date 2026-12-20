@@ -29,6 +29,13 @@ public class WorkoutToolController {
                 .body(ApiResponse.ok(service.rules(user.getName())));
     }
 
+    // 키 소유자의 규칙 한 곳을 편집하고 저장된 최신 문서를 반환한다.
+    @PatchMapping("/rules")
+    public ResponseEntity<ApiResponse<Rules>> patchRules(Principal user, @RequestBody ObjectNode changes) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(ApiResponse.ok(service.patchRules(user.getName(), changes)));
+    }
+
     public record Receipt(UUID uuid, LocalDate date, Totals totals) {}
 
     // 운동 키로 Home에서 선택할 수 있는 운동 종목을 요청한다.
