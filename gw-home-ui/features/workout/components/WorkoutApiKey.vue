@@ -73,7 +73,7 @@ async function copyKey() {
   <CommonBaseButton variant="secondary" @click="open">GPT 연동</CommonBaseButton>
   <CommonBaseModal :visible="visible" :dismissible="!busy" title="GPT 연동 설정" width="480px" @close="close">
     <div class="key-settings">
-      <p>이 키로 내 운동과 인바디를 조회하고 새 기록을 등록하거나 기존 기록을 부분 수정할 수 있습니다. 삭제는 허용되지 않습니다.</p>
+      <p>이 키로 내 운동 규칙을 읽고 운동과 인바디를 조회하며 새 기록을 등록하거나 기존 기록을 부분 수정할 수 있습니다. 삭제는 허용되지 않습니다.</p>
       <p v-if="busy" role="status">처리 중입니다.</p>
       <p v-else-if="error" role="alert">{{ error }}</p>
       <template v-else-if="status">

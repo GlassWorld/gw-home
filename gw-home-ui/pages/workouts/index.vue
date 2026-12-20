@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import InbodyTrends from '~/features/workout/components/InbodyTrends.vue'
 import { metrics, monday, type Metric, type Point } from '~/features/workout/types/trends'
+import WorkoutRules from '~/features/workout/components/WorkoutRules.vue'
 import WorkoutApiKey from '~/features/workout/components/WorkoutApiKey.vue'
 import WorkoutForm from '~/features/workout/components/WorkoutForm.vue'
 import InbodyForm from '~/features/workout/components/InbodyForm.vue'
@@ -190,7 +191,7 @@ onUnmounted(() => window.removeEventListener('focus', refresh))
 
 <template>
   <main class="page-container page-stack workout">
-    <header class="line"><h1>운동 관리</h1><div class="line"><WorkoutApiKey /><CommonBaseButton variant="secondary" :disabled="busy || loading" @click="load">새로고침</CommonBaseButton></div></header>
+    <header class="line wrap"><h1>운동 관리</h1><div class="line wrap"><WorkoutRules /><WorkoutApiKey /><CommonBaseButton variant="secondary" :disabled="busy || loading" @click="load">새로고침</CommonBaseButton></div></header>
     <nav class="line" aria-label="운동 관리">
       <CommonBaseButton v-for="(label,key) in tabs" :key="key" class="grow" :variant="tab === key ? 'primary' : 'secondary'"
         :aria-pressed="tab === key" :disabled="busy" @click="selectTab(key)">{{ label }}</CommonBaseButton>
