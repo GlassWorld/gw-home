@@ -27,8 +27,8 @@ globalThis.fetch = async (url, options) => {
 }
 assert.equal((await invoke('server/discover')).supportedVersions[0],'2026-07-28')
 const {tools} = await invoke('tools/list')
-assert.equal(tools.length,8)
-assert.equal(tools.filter(tool => tool.annotations?.readOnlyHint).length,4)
+assert.equal(tools.length,9)
+assert.equal(tools.filter(tool => tool.annotations?.readOnlyHint).length,5)
 const exercise = {
   name:'create_workout_session',
   arguments:{date:'2026-12-15',request_id:'sample',exercises:[
@@ -59,6 +59,7 @@ const reads = []
 const page = {page:1,size:5,total_count:1,total_pages:1}
 const updated_at = '2026-12-15T01:00:00.123456Z'
 const records = {
+  rules:{content:'# 일정\n- 휴식 포함',updated_at,idx:1},
   catalog:[{name:'스쿼트',category_name:'하체',icon_key:'squat',kind:'STRENGTH'}],
   sessions:{...page,content:[{...calls[0].body,updated_at,memo:'기록',idx:7}]},
   stats:{totals:{sets:3},series:[]},
@@ -92,6 +93,14 @@ assert.deepEqual((await read(query.name,{...range,page:2})).content,[])
 assert.deepEqual((await read('list_inbody_measurements')).content,[{...calls[2].body,updated_at}])
 assert.deepEqual(await read('get_workout_stats'),{...range,...records.stats})
 assert.deepEqual(await read('get_workout_catalog',{}),[{name:'스쿼트',category_name:'하체',kind:'STRENGTH'}])
+const rulesRequest = {name:'get_workout_rules',arguments:{}}
+assert.deepEqual(await read(rulesRequest.name,{}),{registered:true,content:records.rules.content,updated_at})
+assert.equal(reads.at(-1).url,env.HOME_API_ORIGIN+'/api/v1/workout-tools/rules')
+assert((await invoke('tools/call',{...rulesRequest,arguments:{owner:'other'}})).isError)
+records.rules = {content:null,updated_at:null}
+assert.deepEqual(await read(rulesRequest.name,{}),{registered:false,...records.rules})
+records.rules = {}
+assert((await invoke('tools/call',rulesRequest)).isError)
 for (const {options} of reads) {
   assert.equal(options.method,'GET')
   assert.equal(options.redirect,'error')
