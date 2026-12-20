@@ -88,6 +88,33 @@ class WorkoutIntegrationTest {
         mvc.perform(get(API+"sessions"+RANGE).header("Authorization",tool)).andExpect(status().isForbidden());
     }
 
+    @Test void rulesArePrivateVersionedAndReadOnlyForTools() throws Exception {
+        var other = "Bearer " + jwt.generateAccessToken("other","USER");
+        var path = API+"rules";
+        mvc.perform(get(TOOL+"rules").header("Authorization",tool)).andExpect(status().isOk())
+                .andExpect(content().json("{\"success\":true,\"data\":{\"content\":null,\"updated_at\":null}}"));
+        mvc.perform(get(TOOL+"rules")).andExpect(status().isUnauthorized());
+        mvc.perform(put(TOOL+"rules").header("Authorization",tool)).andExpect(status().isForbidden());
+        mvc.perform(put(path).header("Authorization",user).contentType("application/json")
+                .content("{\"content\":\"  \"}")).andExpect(status().isBadRequest());
+        var input = json.createObjectNode().put("content","# 주간 계획\n- 휴식 포함");
+        var saved = json.readTree(mvc.perform(put(path).header("Authorization",user)
+                .contentType("application/json").content(input.toString())).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray()).get("data");
+        mvc.perform(get(path).header("Authorization",other)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content").doesNotExist());
+        mvc.perform(put(path).header("Authorization",user).contentType("application/json")
+                .content(input.toString())).andExpect(status().isConflict());
+        input.put("updated_at",saved.get("updated_at").asText()).put("content","수정\n- 휴식");
+        mvc.perform(put(path).header("Authorization",user).contentType("application/json")
+                .content(input.toString())).andExpect(status().isOk());
+        mvc.perform(put(path).header("Authorization",user).contentType("application/json")
+                .content(input.toString())).andExpect(status().isConflict());
+        mvc.perform(get(TOOL+"rules").header("Authorization",tool)).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(jsonPath("$.data.content").value("수정\n- 휴식"));
+    }
+
     @Test void catalogRequiresLoginAndReturnsOrderedEntries() throws Exception {
         mvc.perform(get(API+"catalog")).andExpect(status().isForbidden());
         mvc.perform(get(API+"catalog").header("Authorization",user))

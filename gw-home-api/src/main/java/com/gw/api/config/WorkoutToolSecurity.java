@@ -27,7 +27,7 @@ public class WorkoutToolSecurity {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/api/v1/workout-tools/catalog", "/api/v1/workout-tools/sessions",
+                        .requestMatchers(HttpMethod.GET, "/api/v1/workout-tools/rules", "/api/v1/workout-tools/catalog", "/api/v1/workout-tools/sessions",
                                 "/api/v1/workout-tools/inbody", "/api/v1/workout-tools/stats").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/workout-tools/sessions", "/api/v1/workout-tools/inbody").authenticated()
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/workout-tools/sessions/{uuid}",

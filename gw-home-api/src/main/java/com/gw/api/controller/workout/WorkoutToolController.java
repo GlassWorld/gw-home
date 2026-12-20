@@ -12,6 +12,8 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -19,6 +21,13 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class WorkoutToolController {
     private final WorkoutService service;
+
+    // 본인 운동 규칙이 공유 캐시에 남지 않도록 조회한다.
+    @GetMapping("/rules")
+    public ResponseEntity<ApiResponse<Rules>> rules(Principal user) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(ApiResponse.ok(service.rules(user.getName())));
+    }
 
     public record Receipt(UUID uuid, LocalDate date, Totals totals) {}
 

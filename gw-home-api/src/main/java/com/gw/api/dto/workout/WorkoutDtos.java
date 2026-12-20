@@ -1,5 +1,6 @@
 package com.gw.api.dto.workout;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
@@ -9,6 +10,9 @@ import java.util.UUID;
 
 public final class WorkoutDtos {
     private WorkoutDtos() {}
+
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record Rules(@NotBlank @Size(max=20000) String content, OffsetDateTime updatedAt) {}
 
     public record CatalogItem(String uuid, String category, String categoryName, String name,
                               String iconKey, String kind, String weightType) {}
