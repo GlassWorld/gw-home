@@ -214,6 +214,8 @@ node gw-home-api/src/test/resources/work/renewal-schema.cjs gw-home-api/build/ve
 
 ## 운동 관리
 
+- [운동 규칙 SQL](../../gw-home-infra-db/src/main/resources/sql/ddl/workout/tb_wkt_rule.sql)은 기존 계정별로 최대 한 개의 활성 Markdown 문서를 허용한다. 기존 계정에 공통 규칙을 넣지 않는다. API 배포 전 설치하며 [롤백](../../gw-home-infra-db/src/main/resources/sql/ddl/workout/tb_wkt_rule-rollback.sql)은 빈 테이블에서만 가능하다.
+
 - 운동 기록용 4개 테이블을 이미 설치한 DB는 [종목 목록 SQL](../../gw-home-infra-db/src/main/resources/sql/ddl/workout/workout-catalog.sql)만 추가 실행한다. 운동 기능을 처음 추가할 때는 아래 운동 설치 SQL 실행 후 종목 목록 SQL을 실행한다. 빈 DB용 통합 DDL에는 두 단계가 모두 포함되어 있다.
 - `tb_wkt_cat` 7개 분류와 `tb_wkt_ex_mst` 28개 종목은 공통 목록이다. cat_cd와 icon_key로 중복을 방지한다. 기존 운동 일지에는 FK를 추가하지 않는다. [목록 롤백](../../gw-home-infra-db/src/main/resources/sql/ddl/workout/workout-catalog-rollback.sql)은 목록 두 개만 제거한다. 추가 데이터나 변경 이력이 있으면 중단한다.
 - 기존 PostgreSQL 15 이상의 `home.tb_mbr_acct`가 있는 DB에는 [운동 설치 SQL](../../gw-home-infra-db/src/main/resources/sql/ddl/workout/workout-migrate.sql) 전체를 API 배포 전에 한 번 실행한다. 동명 테이블이나 인덱스 충돌 시 트랜잭션이 실패한다. 재실행 전 ROLLBACK 후 기존 정의를 대조한다. [통합 DDL](../all-ddl.sql)은 빈 스키마 전용이다.

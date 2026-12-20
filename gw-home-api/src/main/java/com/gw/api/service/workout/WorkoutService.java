@@ -11,6 +11,7 @@ import com.gw.share.common.exception.ErrorCode;
 import com.gw.share.common.response.PageResponse;
 import com.gw.share.vo.common.BaseVo;
 import com.gw.share.vo.workout.WktSetVo;
+import com.gw.share.vo.workout.WktRuleVo;
 import java.time.*;
 import java.util.*;
 import java.util.function.Function;
@@ -28,6 +29,32 @@ public class WorkoutService {
     private final AccountLookupService accounts;
     private final WorkoutMapper mapper;
     private final WorkoutConvert convert;
+
+    // 현재 계정의 계획 규칙을 조회하고 미등록은 빈 응답으로 구분한다.
+    public Rules rules(String login) {
+        return owned("rules", login, false, this::readRules);
+    }
+
+    private Rules readRules(long owner) {
+        var row = mapper.selectRules(owner);
+        return row == null ? new Rules(null, null) : new Rules(row.getRuleTxt(), row.getUpdatedAt());
+    }
+
+    // 계정 잠금과 수정 시각으로 최초 등록 중복 및 다른 화면의 변경 유실을 막는다.
+    @Transactional
+    public Rules saveRules(String login, Rules input) {
+        return owned("saveRules", login, true, owner -> {
+            var row = WktRuleVo.builder().mbrAcctIdx(owner).ruleTxt(input.content())
+                    .updatedAt(input.updatedAt()).createdBy(login).updatedBy(login).build();
+            if (input.updatedAt() == null) {
+                if (mapper.selectRules(owner) != null) throw conflict();
+                mapper.insertRules(row);
+            } else if (mapper.updateRules(row) != 1) {
+                throw conflict();
+            }
+            return readRules(owner);
+        });
+    }
 
     // 로그인 계정에 공통 운동 종목과 기본 입력 기준을 제공한다.
     public List<CatalogItem> catalog(String login) {

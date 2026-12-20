@@ -45,7 +45,7 @@
 | `tag` | `tag` | `tb_tag`, `tb_brd_tag` |
 | `favorite` | `fvt` | `tb_fvt` |
 | `vault` | `vlt` | `tb_vlt_cat`, `tb_vlt_crd` |
-| `workout` | `wkt` | `tb_wkt_sess`, `tb_wkt_ex`, `tb_wkt_set`, `tb_wkt_ib`, `tb_wkt_cat`, `tb_wkt_ex_mst` |
+| `workout` | `wkt` | `tb_wkt_sess`, `tb_wkt_ex`, `tb_wkt_set`, `tb_wkt_ib`, `tb_wkt_cat`, `tb_wkt_ex_mst`, `tb_wkt_api_key`, `tb_wkt_rule` |
 | `admin` | `adm` | `tb_adm_log` |
 
 ## 설계 시 참고 포인트

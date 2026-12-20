@@ -7,6 +7,7 @@ const guide = readFileSync('docs/backend/workout-gpt.md','utf8')
 const nginx = readFileSync('deploy/frontend/conf.d/home.conf','utf8')
 const output = 'deploy/frontend/build/workout'
 const routes = {
+  get_workout_rules:['get','rules','개인 운동 규칙'],
   get_workout_catalog:['get','catalog','운동 종목'],
   list_workout_sessions:['get','sessions','운동 이력'],
   list_inbody_measurements:['get','inbody','인바디 이력'],
@@ -27,7 +28,7 @@ const rules = [...nginx.matchAll(/"~(\^(?:GET|POST|PATCH):\/api\/v1\/workout-too
   .map(match=>new RegExp(match[1]))
 assert.equal(rules.length,3)
 const allowed = route=>rules.some(rule=>rule.test(route))
-for(const denied of ['DELETE:/sessions','POST:/stats','GET:/api-key','PATCH:/inbody','GET:/sessions/extra']){
+for(const denied of ['POST:/rules','PUT:/rules','DELETE:/sessions','POST:/stats','GET:/api-key','PATCH:/inbody','GET:/sessions/extra']){
   assert(!allowed(denied.replace(':',':'+new URL(base).pathname)))
 }
 const schemas = Object.fromEntries(tools.map(t=>[t.name,t.inputSchema]))
@@ -44,6 +45,7 @@ const totals = object({days:integer,sessions:integer,sets:integer,reps:integer,v
 const page = item=>object({content:array(item),page:integer,size:integer,total_count:integer,total_pages:integer})
 const types = {Totals:totals}
 const results = {
+  rules:object({content:nullable(text),updated_at:nullable({type:'string',format:'date-time'})},['content','updated_at']),
   catalog:array(object({uuid,category:text,category_name:text,name:text,icon_key:text,kind:text,weight_type:nullable(text)})),
   stats:object({totals:ref('Totals'),series:array(object({date,totals:ref('Totals')}))})
 }
@@ -109,7 +111,8 @@ for(const [name,[method,path,title]] of Object.entries(routes)) {
     operation.parameters=Object.entries(schema.properties).map(([key,value])=>({
       name:key,in:'query',required:schema.required.includes(key),schema:key==='size'?{...value,maximum:100}:value
     }))
-    if(path!=='catalog') operation.description='현지 날짜 양끝 포함 최대 366일. MCP 목록은 페이지당 최대 20건이다.'
+    if(path==='rules') operation.description='계정별 운동 계획 기준. 미등록이면 두 필드가 모두 null이다.'
+    else if(path!=='catalog') operation.description='현지 날짜 양끝 포함 최대 366일. MCP 목록은 페이지당 최대 20건이다.'
   }else if(method==='patch'){
     const {uuid:identifier,...properties}=schema.properties
     operation.parameters=[{name:'uuid',in:'path',required:true,schema:identifier}]

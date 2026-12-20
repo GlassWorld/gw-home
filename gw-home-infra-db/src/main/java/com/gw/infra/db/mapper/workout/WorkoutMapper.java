@@ -10,6 +10,9 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface WorkoutMapper {
+    WktRuleVo selectRules(@Param("owner") long owner);
+    int insertRules(WktRuleVo rules);
+    int updateRules(WktRuleVo rules);
     WktApiKeyVo selectActiveKey(@Param("owner") long owner);
     String selectKeyLogin(@Param("hash") String hash);
     int insertKey(WktApiKeyVo key);

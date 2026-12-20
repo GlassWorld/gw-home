@@ -10,6 +10,7 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.*;
@@ -20,6 +21,19 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RequiredArgsConstructor
 public class WorkoutController {
     private final WorkoutService service;
+
+    // 본인 운동 규칙이 공유 캐시에 남지 않도록 조회한다.
+    @GetMapping("/rules")
+    public ResponseEntity<ApiResponse<Rules>> rules(Principal user) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(ApiResponse.ok(service.rules(user.getName())));
+    }
+
+    // 로그인한 사용자가 편집한 운동 규칙을 저장한다.
+    @PutMapping("/rules")
+    public ApiResponse<Rules> saveRules(Principal user, @Valid @RequestBody Rules input) {
+        return ApiResponse.ok(service.saveRules(user.getName(), input));
+    }
 
     // 운동 선택과 기존 기록의 아이콘 표시에 사용할 종목 목록을 요청한다.
     @GetMapping("/catalog")

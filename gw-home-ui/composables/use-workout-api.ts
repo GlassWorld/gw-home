@@ -1,5 +1,5 @@
 import type { ApiResponse } from '~/types/api/common'
-import type { CatalogItem, Entry, Measurement, Session, Stats } from '~/features/workout/types/workout'
+import type { CatalogItem, Entry, Measurement, Session, Stats, WorkoutRulesDocument } from '~/features/workout/types/workout'
 
 interface KeyStatus { uuid: string | null, issued_at: string | null }
 interface Page<T> { content: T[], total_pages: number }
@@ -24,6 +24,9 @@ export function useWorkoutApi() {
   }
 
   return {
+    rules: () => request<WorkoutRulesDocument>('rules', { method: 'GET' }),
+    saveRules: (content: string, updated_at: string | null) =>
+      request<WorkoutRulesDocument>('rules', { method: 'PUT', body: { content, updated_at } }),
     keyStatus: () => request<KeyStatus>('api-key', { method: 'GET' }),
     issueKey: (previous?: string) => request<{ status: KeyStatus, token: string }>('api-key', {
       method: 'POST', query: { previous }

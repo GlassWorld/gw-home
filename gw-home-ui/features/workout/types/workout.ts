@@ -26,6 +26,11 @@ export interface Exercise {
   sets: SetEntry[]
 }
 
+export interface WorkoutRulesDocument {
+  content: string | null
+  updated_at: string | null
+}
+
 export interface CatalogItem {
   uuid: string
   name: string

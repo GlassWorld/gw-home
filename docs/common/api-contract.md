@@ -185,7 +185,8 @@ async function fetchBoardList(page = 1): Promise<PageResponse<BoardSummaryModel>
 - `/api/v1/workouts` 아래 모든 요청은 로그인 계정 소유로 제한한다. `sessions`와 `inbody` 각각 GET 목록, POST 등록, `/{uuid}` GET 상세·PUT 전체 수정·DELETE 삭제를 지원한다.
 - 목록은 from·to(현지 날짜, 양끝 포함 최대 366일), page(1부터), size(1~100, 기본 20)를 받는다. 수정은 응답의 uuid와 updated_at을 그대로 전송하고 삭제는 version 쿼리로 updated_at을 보낸다. 소유자 불일치 404, 버전 충돌 409다.
 - GET `/stats`와 `/summary`는 동일한 from·to에 totals와 날짜별 series를 반환한다. 지표는 days, sessions, sets, reps, volume_kg, cardio_seconds, excluded_count다. 종목과 부위는 해당 기간의 운동 목록을 화면에서 집계한다.
-- 개인용 `/api/v1/workout-tools`는 운동 키 소유자만 대상으로 한다. 같은 키로 GET `/catalog`, `/sessions`, `/inbody`, `/stats`를 호출하며 로그인 API와 동일한 조회 형식을 사용한다. 목록 기본 크기는 5건이다.
+- 로그인 전용 `/api/v1/workouts/rules`는 GET으로 content와 updated_at을 읽고 PUT으로 두 값을 보낸다. 미등록이면 둘 다 null이다. 등록 시 updated_at은 null, 수정 시 직전 응답값을 사용한다. 빈 본문과 20,000자 초과는 400, 버전 충돌은 409다.
+- 개인용 `/api/v1/workout-tools`는 운동 키 소유자만 대상으로 한다. 같은 키로 GET `/rules`, `/catalog`, `/sessions`, `/inbody`, `/stats`를 호출하며 로그인 API와 동일한 조회 형식을 사용한다. 목록 기본 크기는 5건이다.
 - POST `/sessions`와 `/inbody`도 같은 운동 키를 사용한다. [운동 도구와 요청 예시](../backend/workout-connector.md)를 참조한다. 일지·측정 생성에는 재시도할 때 유지할 uuid가 필요하다.
 - 같은 운동 키로 `PATCH /api/v1/workout-tools/sessions/{uuid}`와 `PATCH /api/v1/workout-tools/inbody/{uuid}`를 호출한다. 본문에는 목록에서 받은 updated_at과 바꿀 값만 넣는다. 운동은 종목·세트 번호를 1부터 센다. 잘못된 필드와 null은 400, 대상 없음은 404, 버전 불일치는 409다. 성공 응답은 등록과 같은 형식이다. 삭제는 허용하지 않는다.
 - 로그인 전용 `/api/v1/workouts/api-key`에서 GET은 uuid와 issued_at만 반환한다. POST는 최초 발급, POST ?previous={uuid}는 기존 키 교체이며 status와 token을 한 번 반환한다. DELETE ?uuid={uuid}는 폐기다. 기존 키가 변경되면 409다. 운동 키로는 관리 API를 사용할 수 없다.

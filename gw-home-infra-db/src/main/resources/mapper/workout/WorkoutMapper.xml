@@ -1,6 +1,25 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.gw.infra.db.mapper.workout.WorkoutMapper">
+    <!-- 로그인 계정의 현재 규칙을 읽는다. -->
+    <select id="selectRules" resultType="WktRuleVo">
+        SELECT rule_txt, updated_at FROM tb_wkt_rule
+        WHERE mbr_acct_idx = #{owner} AND del_at IS NULL
+    </select>
+
+    <!-- 최초 등록은 소유 계정의 행을 잠근 상태에서 진행한다. -->
+    <insert id="insertRules">
+        INSERT INTO tb_wkt_rule (mbr_acct_idx, rule_txt, created_by)
+        VALUES (#{mbrAcctIdx}, #{ruleTxt}, #{createdBy})
+    </insert>
+
+    <!-- 읽었던 버전이 그대로인 경우에만 문서를 교체한다. -->
+    <update id="updateRules">
+        UPDATE tb_wkt_rule SET rule_txt = #{ruleTxt}, updated_by = #{updatedBy},
+            updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
+        WHERE mbr_acct_idx = #{mbrAcctIdx} AND del_at IS NULL AND updated_at = #{updatedAt}
+    </update>
+
     <!-- 화면에는 활성 키의 식별자와 발급 시각만 전달한다. -->
     <select id="selectActiveKey" resultType="WktApiKeyVo">
         SELECT wkt_api_key_uuid AS uuid, created_at FROM tb_wkt_api_key
