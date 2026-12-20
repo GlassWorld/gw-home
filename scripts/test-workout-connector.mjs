@@ -27,7 +27,7 @@ globalThis.fetch = async (url, options) => {
 }
 assert.equal((await invoke('server/discover')).supportedVersions[0],'2026-07-28')
 const {tools} = await invoke('tools/list')
-assert.equal(tools.length,9)
+assert.equal(tools.length,10)
 assert.equal(tools.filter(tool => tool.annotations?.readOnlyHint).length,5)
 const exercise = {
   name:'create_workout_session',
@@ -84,7 +84,9 @@ assert.equal(reads.length,0)
 async function read(name,args=range) {
   const result = await invoke('tools/call',{name,arguments:args})
   assert.equal(result.isError,false)
-  return JSON.parse(result.content[0].text)
+  const payload = JSON.parse(result.content[0].text)
+  if (name === 'get_workout_rules') assert.deepEqual(result.structuredContent,payload)
+  return payload
 }
 const saved = (await read(query.name)).content[0]
 assert.deepEqual(saved,{...calls[0].body,updated_at,memo:'기록'})
@@ -106,6 +108,40 @@ for (const {options} of reads) {
   assert.equal(options.redirect,'error')
   assert.equal(options.headers.Authorization,'Bearer '+token)
 }
+const editRules = args => invoke('tools/call',{name:'update_workout_rules',arguments:args})
+const remove = {action:'remove',updated_at,before:'마지막 규칙',confirm_all:true}
+const requests = []
+const nextRules = {content:'새 규칙',updated_at:'2026-12-16T01:00:00.123456Z'}
+globalThis.fetch = async (url, options) => {
+  requests.push({url,options})
+  return Response.json({success:true,data:records.rules})
+}
+for (const args of [{},{action:'create',after:' '},{action:'append',after:'규칙'},
+    {...remove,owner:'other'},{...remove,confirm_all:'true'},{action:'replace',updated_at,before:'기존'}]) {
+  assert((await editRules(args)).isError)
+}
+assert.equal(requests.length,0)
+for (const args of [{action:'create',after:'새 규칙'},{action:'append',after:'새 규칙',updated_at},
+    {action:'replace',before:'기존',after:'새 규칙',updated_at},{action:'remove',before:'기존',updated_at},remove]) {
+  records.rules = args.confirm_all ? {content:null,updated_at:null} : nextRules
+  const result = await editRules(args)
+  assert.equal(result.isError,false)
+  assert.deepEqual(result.structuredContent,{registered:!args.confirm_all,...records.rules})
+  assert.deepEqual(JSON.parse(result.content[0].text),result.structuredContent)
+  const [write,verify] = requests.splice(0)
+  assert.equal(write.url,env.HOME_API_ORIGIN+'/api/v1/workout-tools/rules')
+  assert.equal(write.options.method,'PATCH')
+  assert.equal(write.options.headers.Authorization,'Bearer '+token)
+  assert.deepEqual(JSON.parse(write.options.body),args)
+  assert.equal(verify.options.method,'GET')
+  assert.equal(verify.url,write.url)
+}
+globalThis.fetch = async (_, options) => Response.json({success:true,data:options.method==='GET'?nextRules:records.rules})
+assert((await editRules(remove)).isError)
+globalThis.fetch = async () => new Response(null,{status:409})
+assert((await editRules(remove)).isError)
+globalThis.fetch = async () => {throw Error('timeout')}
+assert((await editRules(remove)).isError)
 globalThis.fetch = async () => Response.json({success:true,data:{}})
 assert((await invoke('tools/call',query)).isError)
 globalThis.fetch = async () => new Response(null,{status:403})

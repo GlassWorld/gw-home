@@ -20,6 +20,12 @@
         WHERE mbr_acct_idx = #{mbrAcctIdx} AND del_at IS NULL AND updated_at = #{updatedAt}
     </update>
 
+    <!-- 마지막 규칙을 지우면 확인한 버전만 비활성화하여 재등록을 허용한다. -->
+    <update id="retireRules">
+        UPDATE tb_wkt_rule SET del_at = clock_timestamp(), updated_by = #{login}, updated_at = clock_timestamp()
+        WHERE mbr_acct_idx = #{owner} AND updated_at = #{version} AND del_at IS NULL
+    </update>
+
     <!-- 화면에는 활성 키의 식별자와 발급 시각만 전달한다. -->
     <select id="selectActiveKey" resultType="WktApiKeyVo">
         SELECT wkt_api_key_uuid AS uuid, created_at FROM tb_wkt_api_key

@@ -88,7 +88,7 @@ class WorkoutIntegrationTest {
         mvc.perform(get(API+"sessions"+RANGE).header("Authorization",tool)).andExpect(status().isForbidden());
     }
 
-    @Test void rulesArePrivateVersionedAndReadOnlyForTools() throws Exception {
+    @Test void rulesArePrivateVersionedAndRejectToolPut() throws Exception {
         var other = "Bearer " + jwt.generateAccessToken("other","USER");
         var path = API+"rules";
         mvc.perform(get(TOOL+"rules").header("Authorization",tool)).andExpect(status().isOk())
@@ -113,6 +113,52 @@ class WorkoutIntegrationTest {
         mvc.perform(get(TOOL+"rules").header("Authorization",tool)).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control","no-store"))
                 .andExpect(jsonPath("$.data.content").value("수정\n- 휴식"));
+    }
+
+    @Test void toolEditsOnlyOneRuleAndRequiresConfirmationForLastRemoval() throws Exception {
+        String path = TOOL+"rules";
+        var create = json.createObjectNode().put("action","create").put("after","- 주 2회");
+        mvc.perform(patch(path).contentType("application/json").content(create.toString()))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(delete(path).header("Authorization",tool)).andExpect(status().isForbidden());
+        var initial = patchRule(create, 200);
+        patchRule(create, 409);
+        var append = json.createObjectNode().put("action","append").put("after","- 주 3회")
+                .put("updated_at",initial.get("updated_at").asText());
+        var added = patchRule(append, 200);
+        Assertions.assertEquals("- 주 2회\n- 주 3회",added.get("content").asText());
+        patchRule(append, 409);
+        var edit = json.createObjectNode().put("action","replace").put("before","주").put("after","월")
+                .put("updated_at",added.get("updated_at").asText());
+        patchRule(edit, 400);
+        patchRule(edit.put("before","없음"), 400);
+        patchRule(edit.put("before","2회").put("after"," "), 400);
+        patchRule(edit.put("after","4회").put("owner","other"), 400);
+        edit.remove("owner");
+        var changed = patchRule(edit, 200);
+        Assertions.assertEquals("- 주 4회\n- 주 3회",changed.get("content").asText());
+        String other = "Bearer " + jwt.generateAccessToken("other","USER");
+        mvc.perform(get(API+"rules").header("Authorization",other)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content").doesNotExist());
+        var remove = json.createObjectNode().put("action","remove").put("before","\n- 주 3회")
+                .put("updated_at",changed.get("updated_at").asText());
+        var remaining = patchRule(remove, 200);
+        Assertions.assertEquals("- 주 4회",remaining.get("content").asText());
+        remove.put("updated_at",remaining.get("updated_at").asText()).put("before","- 주 4회");
+        patchRule(remove, 400);
+        patchRule(remove.put("confirm_all","true"), 400);
+        Assertions.assertTrue(patchRule(remove.put("confirm_all",true), 200).get("content").isNull());
+        patchRule(remove, 409);
+        patchRule(create, 200);
+        patchRule(remove, 409);
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode patchRule(com.fasterxml.jackson.databind.node.ObjectNode input,
+                                                              int expected) throws Exception {
+        var response = mvc.perform(patch(TOOL+"rules").header("Authorization",tool)
+                .contentType("application/json").content(input.toString())).andExpect(status().is(expected))
+                .andReturn().getResponse();
+        return json.readTree(response.getContentAsByteArray()).get("data");
     }
 
     @Test void catalogRequiresLoginAndReturnsOrderedEntries() throws Exception {
