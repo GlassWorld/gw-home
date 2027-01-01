@@ -1,6 +1,6 @@
--- 참고용 생성 스냅샷: 기존 DB에는 실행하지 않는다. 전체 앱의 설치 자동화 파일은 아니다.
--- 운동 관리 추가는 sql/ddl/workout/workout-migrate.sql을 별도로 적용한다.
--- PostgreSQL 15 기준. 빈 home 스키마에만 생성하며, 기존 테이블·데이터를 삭제하지 않는다.
+-- PostgreSQL 15의 빈 home 스키마용 참고 스냅샷이다. 기존 DB에는 도메인별 마이그레이션을 사용한다.
+-- 운동 기록, 인바디, 기본 분류·종목, API 키, 운동 규칙을 포함한다. 사용자 데이터는 복사하지 않는다.
+-- 현재 환경의 테이블 정의를 따르며, 컬럼 설명은 문서용으로 보완한다.
 BEGIN;
 CREATE SCHEMA IF NOT EXISTS home;
 SET LOCAL search_path TO home;
@@ -15,6 +15,10 @@ BEGIN
     END IF;
 END';
 
+-- 현재 환경과 같이 home에 pgcrypto를 설치한다. 이미 설치된 확장은 이동하지 않는다.
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA home;
+
+-- 계정과 로그인 보안 설정을 저장한다.
 CREATE TABLE tb_mbr_acct (
     mbr_acct_idx   BIGSERIAL    PRIMARY KEY,
     mbr_acct_uuid  UUID         NOT NULL UNIQUE DEFAULT gen_random_uuid(),
@@ -57,6 +61,10 @@ COMMENT ON COLUMN tb_mbr_acct.lgn_fail_cnt IS '로그인 실패 횟수';
 COMMENT ON COLUMN tb_mbr_acct.lck_yn IS '계정 잠금 여부';
 COMMENT ON COLUMN tb_mbr_acct.lck_at IS '계정 잠금 일시';
 COMMENT ON COLUMN tb_mbr_acct.otp_enabled IS 'OTP 활성화 여부';
+COMMENT ON COLUMN tb_mbr_acct.otp_required IS 'OTP 필수 여부';
+COMMENT ON COLUMN tb_mbr_acct.google_sub IS 'Google 계정 고유 식별자';
+COMMENT ON COLUMN tb_mbr_acct.google_email IS '연결된 Google 계정 이메일';
+COMMENT ON COLUMN tb_mbr_acct.google_linked_at IS 'Google 계정 연결 일시';
 COMMENT ON COLUMN tb_mbr_acct.otp_secret IS '암호화된 OTP 시크릿';
 COMMENT ON COLUMN tb_mbr_acct.otp_fail_cnt IS 'OTP 실패 횟수';
 COMMENT ON COLUMN tb_mbr_acct.otp_last_failed_at IS '마지막 OTP 실패 일시';
@@ -149,6 +157,7 @@ COMMENT ON COLUMN tb_vlt_cat.updated_by IS '수정자 로그인 ID';
 COMMENT ON COLUMN tb_vlt_cat.updated_at IS '수정 일시';
 COMMENT ON COLUMN tb_vlt_cat.del_at IS '삭제 일시';
 
+-- 금고 키 식별자는 필수이며, 검사식은 기존 암호화 마이그레이션의 정의를 따른다.
 CREATE TABLE tb_vlt_crd (
     tb_vlt_crd_idx  BIGSERIAL    PRIMARY KEY,
     tb_vlt_crd_uuid UUID         NOT NULL UNIQUE DEFAULT gen_random_uuid(),
@@ -157,10 +166,10 @@ CREATE TABLE tb_vlt_crd (
     lgn_id          VARCHAR(200),
     pwd             TEXT         NOT NULL,
     pwd_kid         VARCHAR(64)  NOT NULL,
-    CONSTRAINT ck_vlt_crd_pwd_jwe CHECK (
+    CONSTRAINT ck_vlt_crd_pwd_jwe CHECK (pwd_kid IS NULL OR (
         pwd_kid SIMILAR TO '[0-9a-f]{64}'
         AND pwd SIMILAR TO '[A-Za-z0-9_-]+[.][.][A-Za-z0-9_-]{22}[.][A-Za-z0-9_-]{22,}[.][A-Za-z0-9_-]{43}'
-    ),
+    )),
     memo            TEXT,
     created_by      VARCHAR(100) NOT NULL,
     created_at      TIMESTAMPTZ  NOT NULL DEFAULT now(),
@@ -478,7 +487,31 @@ CREATE INDEX IF NOT EXISTS ix_note_owner_recent ON tb_note (mbr_acct_idx, pinned
 -- 휴지통 및 동시 편집의 의미를 명시한다.
 COMMENT ON TABLE tb_note IS '개인 메모';
 COMMENT ON TABLE tb_note_fldr IS '개인 메모 폴더';
+COMMENT ON COLUMN tb_note_fldr.note_fldr_idx IS '메모 폴더 PK';
+COMMENT ON COLUMN tb_note_fldr.note_fldr_uuid IS '메모 폴더 UUID';
+COMMENT ON COLUMN tb_note_fldr.mbr_acct_idx IS '회원 계정 PK';
+COMMENT ON COLUMN tb_note_fldr.nm IS '폴더명';
+COMMENT ON COLUMN tb_note_fldr.created_by IS '생성자 로그인 ID';
+COMMENT ON COLUMN tb_note_fldr.updated_by IS '수정자 로그인 ID';
+COMMENT ON COLUMN tb_note_fldr.created_at IS '생성 일시';
+COMMENT ON COLUMN tb_note_fldr.updated_at IS '수정 일시';
+COMMENT ON COLUMN tb_note_fldr.del_at IS '삭제 일시';
+COMMENT ON COLUMN tb_note.note_idx IS '메모 PK';
+COMMENT ON COLUMN tb_note.note_uuid IS '메모 UUID';
+COMMENT ON COLUMN tb_note.mbr_acct_idx IS '회원 계정 PK';
+COMMENT ON COLUMN tb_note.note_fldr_idx IS '소속 폴더 PK';
+COMMENT ON COLUMN tb_note.ttl IS '메모 제목';
+COMMENT ON COLUMN tb_note.body IS '메모 본문';
+COMMENT ON COLUMN tb_note.code IS '코드';
+COMMENT ON COLUMN tb_note.tags IS '태그 목록';
+COMMENT ON COLUMN tb_note.chks IS '체크리스트 항목';
+COMMENT ON COLUMN tb_note.pinned IS '상단 고정 여부';
+COMMENT ON COLUMN tb_note.starred IS '즐겨찾기 여부';
 COMMENT ON COLUMN tb_note.rev IS '수정 및 휴지통 전환 시 증가하는 버전';
+COMMENT ON COLUMN tb_note.created_by IS '생성자 로그인 ID';
+COMMENT ON COLUMN tb_note.updated_by IS '수정자 로그인 ID';
+COMMENT ON COLUMN tb_note.created_at IS '생성 일시';
+COMMENT ON COLUMN tb_note.updated_at IS '수정 일시';
 COMMENT ON COLUMN tb_note.del_at IS '휴지통으로 이동한 시각, 복원 시 NULL';
 
 -- 공지사항과 조회 인덱스를 생성한다.
@@ -497,6 +530,19 @@ CREATE TABLE IF NOT EXISTS tb_ntc (
 
 CREATE INDEX IF NOT EXISTS idx_ntc_created_at ON tb_ntc (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ntc_del_at_created_at ON tb_ntc (del_at, created_at DESC);
+
+-- 공지사항 항목을 설명한다.
+COMMENT ON TABLE tb_ntc IS '공지사항';
+COMMENT ON COLUMN tb_ntc.ntc_idx IS '공지사항 PK';
+COMMENT ON COLUMN tb_ntc.ntc_uuid IS '공지사항 UUID';
+COMMENT ON COLUMN tb_ntc.ttl IS '공지 제목';
+COMMENT ON COLUMN tb_ntc.cntnt IS '공지 본문';
+COMMENT ON COLUMN tb_ntc.view_cnt IS '조회 수';
+COMMENT ON COLUMN tb_ntc.created_by IS '생성자 로그인 ID';
+COMMENT ON COLUMN tb_ntc.updated_by IS '수정자 로그인 ID';
+COMMENT ON COLUMN tb_ntc.created_at IS '생성 일시';
+COMMENT ON COLUMN tb_ntc.updated_at IS '수정 일시';
+COMMENT ON COLUMN tb_ntc.del_at IS '삭제 일시';
 
 -- 운동 회차을 저장한다.
 CREATE TABLE tb_wkt_sess (
@@ -802,6 +848,18 @@ CREATE TABLE tb_wkt_api_key (
 -- 재발급 도중에도 계정별 활성 키 중복을 막는다.
 CREATE UNIQUE INDEX ux_wkt_api_key_active ON tb_wkt_api_key(mbr_acct_idx) WHERE del_at IS NULL;
 
+-- 운동 API 키 항목을 설명한다.
+COMMENT ON TABLE tb_wkt_api_key IS '운동 API 키';
+COMMENT ON COLUMN tb_wkt_api_key.wkt_api_key_idx IS '운동 API 키 PK';
+COMMENT ON COLUMN tb_wkt_api_key.wkt_api_key_uuid IS '운동 API 키 UUID';
+COMMENT ON COLUMN tb_wkt_api_key.mbr_acct_idx IS '회원 계정 PK';
+COMMENT ON COLUMN tb_wkt_api_key.key_hash IS 'API 키 해시';
+COMMENT ON COLUMN tb_wkt_api_key.created_by IS '생성자 로그인 ID';
+COMMENT ON COLUMN tb_wkt_api_key.created_at IS '생성 일시';
+COMMENT ON COLUMN tb_wkt_api_key.updated_by IS '수정자 로그인 ID';
+COMMENT ON COLUMN tb_wkt_api_key.updated_at IS '수정 일시';
+COMMENT ON COLUMN tb_wkt_api_key.del_at IS '키 폐기 일시';
+
 -- 본인의 운동 계획 규칙만 저장하며 계정별 활성 문서는 하나로 제한한다.
 CREATE TABLE tb_wkt_rule (
     wkt_rule_idx BIGSERIAL PRIMARY KEY,
@@ -815,5 +873,17 @@ CREATE TABLE tb_wkt_rule (
     del_at TIMESTAMPTZ
 );
 CREATE UNIQUE INDEX ux_wkt_rule_active ON tb_wkt_rule(mbr_acct_idx) WHERE del_at IS NULL;
+
+-- 운동 계획 규칙 항목을 설명한다.
+COMMENT ON TABLE tb_wkt_rule IS '운동 계획 규칙';
+COMMENT ON COLUMN tb_wkt_rule.wkt_rule_idx IS '운동 계획 규칙 PK';
+COMMENT ON COLUMN tb_wkt_rule.wkt_rule_uuid IS '운동 계획 규칙 UUID';
+COMMENT ON COLUMN tb_wkt_rule.mbr_acct_idx IS '회원 계정 PK';
+COMMENT ON COLUMN tb_wkt_rule.rule_txt IS '운동 계획 규칙 본문(Markdown)';
+COMMENT ON COLUMN tb_wkt_rule.created_by IS '생성자 로그인 ID';
+COMMENT ON COLUMN tb_wkt_rule.created_at IS '생성 일시';
+COMMENT ON COLUMN tb_wkt_rule.updated_by IS '수정자 로그인 ID';
+COMMENT ON COLUMN tb_wkt_rule.updated_at IS '수정 일시';
+COMMENT ON COLUMN tb_wkt_rule.del_at IS '삭제 일시';
 
 COMMIT;
