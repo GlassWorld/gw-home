@@ -13,9 +13,14 @@ const set = object({
   weight_type: { enum:['TOTAL','PAIR','PER_HAND','BODY','ASSIST'], type:'string' },
   weight_kg: number
 }, ['weight_type','set_count'])
+const cardioMetrics = {
+  duration_seconds:{...positive,maximum:86400}, distance_km:{type:'number',exclusiveMinimum:0,maximum:99999.999},
+  calories_kcal:{type:'integer',minimum:0}, speed_kmh:{type:'number',exclusiveMinimum:0,maximum:999.999},
+  heart_rate_bpm:{type:'integer',minimum:0,maximum:999}
+}
 const exercise = object({
   name:text, kind:{type:'string',enum:['STRENGTH','CARDIO']}, equipment:text, body_part:text,
-  sets:{ type:'array', items:set, maxItems:100 }, duration_seconds:positive, distance_km:number
+  sets:{ type:'array', items:set, maxItems:100 }, ...cardioMetrics
 }, ['name','kind'])
 const period = {from:{type:'string',format:'date'},to:{type:'string',format:'date'}}
 const history = object({...period,page:{...positive,default:1},size:{...positive,maximum:20,default:5}},['from','to'])
@@ -24,7 +29,7 @@ const reads = {
   get_workout_catalog:{path:'catalog',inputSchema:object({},[]),description:'Home 종목명, 분류, 운동 종류와 기본 중량 기준을 확인한다.'},
   list_workout_sessions:{path:'sessions',inputSchema:history,description:'운동 계획 요청이면 get_workout_rules를 먼저 조회한다. 실제 운동 이력과 종목별 세트·중량·횟수, 유산소, 메모를 최신순으로 확인한다.'},
   list_inbody_measurements:{path:'inbody',inputSchema:history,description:'체성분 관련 요청에만 사용한다. 인바디 측정값을 최신순으로 확인한다.'},
-  get_workout_stats:{path:'stats',inputSchema:object(period,['from','to']),description:'운동 기간 합계와 일별 통계를 확인한다. 인바디는 포함하지 않는다.'}
+  get_workout_stats:{path:'stats',inputSchema:object(period,['from','to']),description:'운동 기간 합계와 일별 통계, 부위별 세트·운동일·종목, 러닝 시간·거리·열량·페이스·심박수를 확인한다. 인바디는 포함하지 않는다.'}
 }
 const updates = {update_workout_session:'sessions',update_inbody_measurement:'inbody'}
 const version = {
@@ -52,7 +57,7 @@ const tools = [
   })),
   {
     name:'create_workout_session',
-    description:'사용자가 등록을 요청한 실제 운동만 Home에 저장한다. 근력은 종목·횟수·세트 수·kg 기준 중량으로 입력한다. 시간은 묻지 않는다. 동일한 세트는 set_count로 묶는다. TOTAL 전체, PAIR 양손 동시 한 손 값, PER_HAND 한 손 기준 미상, BODY 맨몸, ASSIST 보조다. 유산소는 초 단위 시간만 필수다. 누락값은 추정하지 않는다.',
+    description:'사용자가 등록을 요청한 실제 운동만 Home에 저장한다. 근력은 종목·횟수·세트 수·kg 기준 중량으로 입력한다. 시간은 묻지 않는다. 동일한 세트는 set_count로 묶는다. TOTAL 전체, PAIR 양손 동시 한 손 값, PER_HAND 한 손 기준 미상, BODY 맨몸, ASSIST 보조다. 유산소는 초 단위 시간만 필수다. 러닝 결과 사진은 러닝으로 확인된 경우 종목명을 러닝으로 하고 시간은 초로 변환한다. 거리(km), 열량(kcal), 표시 속도(km/h), 심박수(bpm)는 보이는 값만 입력하고 심박수 0은 생략한다. 누락값은 추정하지 않는다.',
     inputSchema:object({ ...common, condition_memo:text, next_memo:text,
       exercises:{type:'array',items:exercise,minItems:1,maxItems:100}
     }, ['request_id','date','exercises'])
@@ -66,8 +71,7 @@ const tools = [
     name:'update_workout_session',
     description:'사용자가 수정을 요청하면 운동 이력을 조회해 대상 한 건의 변경값만 보낸다. 종목과 세트 번호는 1부터다. 근력은 두 번호, 유산소는 종목 번호만 필요하다. 메모만 수정하면 번호를 생략한다. 대상이 모호하면 먼저 확인한다.',
     inputSchema:object({...version,exercise_number:positive,set_number:positive,weight_kg:number,
-      reps:{...positive,maximum:100000},duration_seconds:{...positive,maximum:86400},
-      distance_km:{type:'number',exclusiveMinimum:0},memo:text,condition_memo:text,next_memo:text},['uuid','updated_at'])
+      reps:{...positive,maximum:100000},...cardioMetrics,memo:text,condition_memo:text,next_memo:text},['uuid','updated_at'])
   },
   {
     name:'update_inbody_measurement',
@@ -121,10 +125,18 @@ async function readHome(path, args, origin, token) {
       url.searchParams.set('size',size)
     }
   }
-  const response = await fetch(url.href,{method:'GET',redirect:'error',signal:AbortSignal.timeout(10000),
-    headers:{Authorization:'Bearer ' + token}})
+  let response
+  try {
+    response = await fetch(url.href,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(10000),
+      headers:{Authorization:'Bearer ' + token}})
+  } catch (err) {
+    const reason = err.name === 'TimeoutError' ? '시간 초과' : err instanceof TypeError ? '요청 또는 네트워크 오류' : '연결 오류'
+    return message('Home 조회에 실패했습니다. '+reason,true)
+  }
   if (!response.ok) return message('Home 조회 실패 (' + response.status + ')',true)
-  const {success,data} = await response.json()
+  const result = await response.json().catch(()=>null)
+  if (!result) return message('Home 응답이 JSON이 아닙니다.',true)
+  const {success,data} = result
   if (!success || !data) return message('조회 결과를 확인할 수 없습니다.',true)
   if (path === 'rules') {
     const {content,updated_at} = data
@@ -137,7 +149,7 @@ async function readHome(path, args, origin, token) {
   if (path === 'catalog') return message(data.map(({name,category_name,kind,weight_type}) =>
     ({name,category_name,kind,weight_type})))
   if (path === 'stats' && data.totals && Array.isArray(data.series)) {
-    return message({from,to,totals:data.totals,series:data.series})
+    return message({from,to,totals:data.totals,series:data.series,parts:data.parts,running:data.running})
   }
   if (!Array.isArray(data.content) || data.page !== page || data.size !== size ||
       !Number.isInteger(data.total_count) || !Number.isInteger(data.total_pages)) {
@@ -148,7 +160,8 @@ async function readHome(path, args, origin, token) {
   const content = data.content.map(row => ({
     uuid:row.uuid,updated_at:row.updated_at,...project(row,schema),measured_at:session ? undefined : row.measured_at
   }))
-  return message({from,to,page,size,total_count:data.total_count,total_pages:data.total_pages,content})
+  const payload = {from,to,page,size,total_count:data.total_count,total_pages:data.total_pages,content}
+  return session ? structuredMessage(payload) : message(payload)
 }
 
 const uncertainUpdate = '수정 여부를 확인할 수 없습니다. 새로 등록하지 말고 이력을 다시 조회하세요.'
@@ -193,12 +206,12 @@ async function updateHome(kind,args,origin,secret) {
   }
   if (kind === 'sessions') {
     const strength = 'weight_kg' in fields || 'reps' in fields
-    const cardio = 'duration_seconds' in fields || 'distance_km' in fields
+    const cardio = Object.keys(cardioMetrics).some(key=>key in fields)
     if ((strength && cardio) || ('exercise_number' in fields) !== (strength || cardio) ||
         ('set_number' in fields) !== strength) return message('변경할 종목과 세트 번호를 확인하세요.',true)
   }
   const response = await fetch(origin.origin+'/api/v1/workout-tools/'+kind+'/'+uuid,{
-    method:'PATCH',redirect:'error',signal:AbortSignal.timeout(10000),
+    method:'PATCH',redirect:'manual',signal:AbortSignal.timeout(10000),
     headers:{'Content-Type':'application/json',Authorization:'Bearer '+secret},body:JSON.stringify({updated_at,...fields})
   })
   if (response.status === 409) return message('기록이 변경되었습니다. 다시 조회해 변경 내용을 대조하세요. 자동으로 덮어쓰지 마세요.',true)
@@ -233,7 +246,7 @@ async function call(params, env, actor) {
   const {request_id, ...body} = args
   body.uuid = await requestUuid(actor,kind,request_id)
   const response = await fetch(origin.origin + '/api/v1/workout-tools/' + kind, {
-    method:'POST', redirect:'error', signal:AbortSignal.timeout(10000),
+    method:'POST', redirect:'manual', signal:AbortSignal.timeout(10000),
     headers:{'Content-Type':'application/json',Authorization:'Bearer ' + secret}, body:JSON.stringify(body)
   })
   if (!response.ok) return message(response.status === 409 ? '같은 요청 번호의 기록이 이미 있습니다. Home에서 확인하세요.'
@@ -246,12 +259,45 @@ async function call(params, env, actor) {
     url:'https://home.glassworld.co.kr/workouts?date=' + body.date + '&tab=' + kind })
 }
 
+// 사이트에 로그인한 사용자에게만 설정 안내를 제공한다.
+function setup(actor,env) {
+  const headers={'Cache-Control':'private, no-store','Content-Type':'text/html; charset=utf-8','Referrer-Policy':'no-referrer'}
+  if (!actor || (env.SITE_OWNER_ID && env.SITE_OWNER_ID !== actor)) {
+    return new Response('접근 권한이 없습니다.',{status:403,headers})
+  }
+  const id=actor.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+  const configured=env.SITE_OWNER_ID && env.WORKOUT_API_KEY && env.HOME_API_ORIGIN
+  return new Response(`<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Home 운동 기록</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f4;color:#182f2c;font:16px/1.6 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:650px;margin:6vh auto;padding:24px}header{display:flex;align-items:center;gap:12px;font-size:14px;font-weight:700}
+svg{background:#105b50;border-radius:14px;padding:8px}h1{font-size:clamp(26px,6vw,37px);line-height:1.25;margin:32px 0 12px}
+p{margin:0;color:#425e59}section{background:white;padding:22px;border:1px solid #d8e2de;border-radius:18px;margin:22px 0}
+h2{font-size:18px;margin:0 0 12px}div{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:14px 0;border-bottom:1px solid #edf1ef}
+b{font-size:14px;color:#146a58}code{font-size:14px}output{display:block;user-select:all;background:#eff5f1;padding:10px;margin:12px 0;font:14px/1.6 monospace;border-radius:8px}
+ol{padding-left:22px;margin-bottom:0}li+li{margin-top:10px}a{color:#105b50;font-weight:650}footer{font-size:14px;color:#526a65}
+</style><main><header><svg width="42" height="42" viewBox="0 0 26 26" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M3 10v6m4-10v14m12-14v14m4-10v6M7 13h12"/></svg>Home 운동 기록</header>
+<h1>${configured?'연결 설정을 마쳤습니다':'ChatGPT 연결 상태'}</h1>
+<p>여기서는 연결 상태만 확인합니다. 연결 후 평소처럼 ChatGPT 운동 프로젝트에서 운동과 인바디를 기록하세요.</p>
+<section><h2>연결 설정</h2>
+<div>Home 주소<b>${env.HOME_API_ORIGIN?'설정됨':'미설정'}</b></div>
+<div>소유자 ID<b>${env.SITE_OWNER_ID?'설정됨':'등록 필요'}</b></div>
+<div>운동 API 키<b>${env.WORKOUT_API_KEY?'설정됨':'등록 필요'}</b></div>
+${env.SITE_OWNER_ID?'':'<br>내 Sites ID<output>'+id+'</output>'}
+</section>
+<section><h2>${configured?'연결 확인':'처음 연결할 때'}</h2>
+${configured?'<p>ChatGPT에서 Home 운동 기록 플러그인을 선택하고 “운동 종목 목록을 보여 줘”라고 요청하세요. 실제 연결은 조회 결과로 확인할 수 있습니다.</p>':
+'<ol><li><a href="https://home.glassworld.co.kr/workouts" target="_blank" rel="noopener">Home 운동 관리</a>에서 GPT 연동 → API 키 발급 → 키 복사를 선택하세요.</li><li>ChatGPT의 Sites 목록에서 Home 운동 기록 설정을 열고, 비밀값 <code>WORKOUT_API_KEY</code>에 발급한 키를 저장하세요.</li><li>다시 게시한 뒤 ChatGPT에서 Home 운동 기록 플러그인을 연결하세요.</li></ol>'}</section>
+<footer>API 키를 대화나 프로젝트 지침에 붙여 넣지 마세요.</footer></main></html>`,{headers})
+}
+
 export default {
   async fetch(request, env) {
     const actor = request.headers.get('oai-authenticated-user-id')
     if (new URL(request.url).pathname !== '/mcp') {
-      return new Response(actor ? 'Home 운동 연결 · 내 Sites ID ' + actor : '인증이 필요합니다.',
-        {status:actor ? 200 : 401,headers:{'Cache-Control':'no-store','Content-Type':'text/plain; charset=utf-8'}})
+      return setup(actor,env)
     }
     if (request.method !== 'POST') return new Response(null,{status:405})
     const rpc = await request.json().catch(()=>null)

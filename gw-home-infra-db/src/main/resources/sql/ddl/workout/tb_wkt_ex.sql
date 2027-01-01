@@ -11,6 +11,9 @@ CREATE TABLE tb_wkt_ex (
     kind_cd VARCHAR(20) NOT NULL CHECK (kind_cd IN ('STRENGTH', 'CARDIO')),
     dur_sec INT CHECK (dur_sec > 0),
     dist_km NUMERIC(8,3) CHECK (dist_km > 0 AND dist_km <> 'NaN'::numeric),
+    cal_kcal INT CHECK (kind_cd = 'CARDIO' AND cal_kcal >= 0 OR cal_kcal IS NULL),
+    spd_kmh NUMERIC(6,3) CHECK (kind_cd = 'CARDIO' AND spd_kmh > 0 AND spd_kmh <> 'NaN'::numeric OR spd_kmh IS NULL),
+    hr_bpm SMALLINT CHECK (kind_cd = 'CARDIO' AND hr_bpm BETWEEN 1 AND 999 OR hr_bpm IS NULL),
     created_by VARCHAR(100) NOT NULL,
     updated_by VARCHAR(100),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -37,6 +40,9 @@ COMMENT ON COLUMN tb_wkt_ex.part_cd IS '주 운동 부위 코드, 미분류는 N
 COMMENT ON COLUMN tb_wkt_ex.kind_cd IS '운동 종류 STRENGTH 근력, CARDIO 유산소';
 COMMENT ON COLUMN tb_wkt_ex.dur_sec IS '수행 시간(초)';
 COMMENT ON COLUMN tb_wkt_ex.dist_km IS '이동 거리(km)';
+COMMENT ON COLUMN tb_wkt_ex.cal_kcal IS '기기 표시 열량(kcal)';
+COMMENT ON COLUMN tb_wkt_ex.spd_kmh IS '기기 표시 속도(km/h)';
+COMMENT ON COLUMN tb_wkt_ex.hr_bpm IS '기기 표시 심박수(bpm), 미측정은 NULL';
 COMMENT ON COLUMN tb_wkt_ex.created_by IS '생성자 로그인 ID';
 COMMENT ON COLUMN tb_wkt_ex.updated_by IS '수정자 로그인 ID';
 COMMENT ON COLUMN tb_wkt_ex.created_at IS '생성 일시';

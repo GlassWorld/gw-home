@@ -184,7 +184,8 @@ async function fetchBoardList(page = 1): Promise<PageResponse<BoardSummaryModel>
 - 로그인 전용 `GET /api/v1/workouts/catalog`는 표시 순서대로 활성 종목 목록을 반환한다. 항목은 `uuid, category, category_name, name, icon_key, kind, weight_type`이며 유산소의 weight_type은 null이다. 분류나 종목이 삭제된 경우 목록에서 제외한다. 등록 API는 카탈로그 UUID를 요구하지 않는다.
 - `/api/v1/workouts` 아래 모든 요청은 로그인 계정 소유로 제한한다. `sessions`와 `inbody` 각각 GET 목록, POST 등록, `/{uuid}` GET 상세·PUT 전체 수정·DELETE 삭제를 지원한다.
 - 목록은 from·to(현지 날짜, 양끝 포함 최대 366일), page(1부터), size(1~100, 기본 20)를 받는다. 수정은 응답의 uuid와 updated_at을 그대로 전송하고 삭제는 version 쿼리로 updated_at을 보낸다. 소유자 불일치 404, 버전 충돌 409다.
-- GET `/stats`와 `/summary`는 동일한 from·to에 totals와 날짜별 series를 반환한다. 지표는 days, sessions, sets, reps, volume_kg, cardio_seconds, excluded_count다. 종목과 부위는 해당 기간의 운동 목록을 화면에서 집계한다.
+- GET `/stats`와 `/summary`는 동일한 from·to에 totals와 날짜별 series를 반환한다. 지표는 days, sessions, sets, reps, volume_kg, cardio_seconds, excluded_count다. 기간과 일별 응답에 주 부위별 세트·운동일·종목별 세트(컬렉션 `parts`)와 러닝 통계(`running`)를 함께 제공한다.
+- 유산소는 `duration_seconds`가 필수이고 `distance_km`, `calories_kcal`, `speed_kmh`, `heart_rate_bpm`는 선택이다. 심박수 0은 미측정으로 저장한다. 기기 속도와 계산한 평균 속도를 구분한다.
 - 로그인 전용 `/api/v1/workouts/rules`는 GET으로 content와 updated_at을 읽고 PUT으로 두 값을 보낸다. 미등록이면 둘 다 null이다. 등록 시 updated_at은 null, 수정 시 직전 응답값을 사용한다. 빈 본문과 20,000자 초과는 400, 버전 충돌은 409다.
 - 운동 키로 `PATCH /api/v1/workout-tools/rules`를 호출하면 [동작별 입력](../backend/workout-gpt.md#운동-규칙-편집)에 따라 본인 문서 일부만 변경한다. 최초 등록 중복이나 버전 충돌은 409, 부정확한 원문과 전체 삭제 확인 누락은 400이다. 결과는 GET과 같다.
 - 개인용 `/api/v1/workout-tools`는 운동 키 소유자만 대상으로 한다. 같은 키로 GET `/rules`, `/catalog`, `/sessions`, `/inbody`, `/stats`를 호출하며 로그인 API와 동일한 조회 형식을 사용한다. 목록 기본 크기는 5건이다.

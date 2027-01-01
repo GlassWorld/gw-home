@@ -208,7 +208,11 @@ public class WorkoutService {
             checkPeriod(from, to);
             var rows = mapper.selectSessions(owner, null, from, to).stream().map(convert::session).toList();
             var days = rows.stream().collect(Collectors.groupingBy(Session::date, TreeMap::new, Collectors.toList()));
-            return new Stats(WorkoutTotals.calculate(rows), days.entrySet().stream().map(e -> new Day(e.getKey(), WorkoutTotals.calculate(e.getValue()))).toList());
+            var classification = WorkoutTotals.classification(mapper.selectCatalog().stream().map(convert::catalogItem).toList());
+            var series = days.entrySet().stream().map(e -> new Day(e.getKey(), WorkoutTotals.calculate(e.getValue()),
+                    WorkoutTotals.parts(e.getValue(), classification), WorkoutTotals.running(e.getValue()))).toList();
+            return new Stats(WorkoutTotals.calculate(rows), series,
+                    WorkoutTotals.parts(rows, classification), WorkoutTotals.running(rows));
         });
     }
 

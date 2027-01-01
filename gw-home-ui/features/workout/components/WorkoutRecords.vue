@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { catalogEntry, exerciseIconKey, groups, weights, indicatorKeys, indicators, type CatalogItem, type Session, type Measurement, type Indicator } from '../types/workout'
+import { cardioLabel, catalogEntry, exerciseIconKey, groups, weights, indicatorKeys, indicators, type CatalogItem, type Session, type Measurement, type Indicator } from '../types/workout'
 import { difference, measurementLabel } from '../types/trends'
 import ExerciseIcon from './ExerciseIcon.vue'
 const props = defineProps<{ records: (Session | Measurement)[], busy: boolean, catalog: CatalogItem[] }>()
@@ -28,7 +28,7 @@ function change(index: number, key: Indicator, value?: number | null) {
             <ExerciseIcon :icon="exerciseIconKey(catalog, ex)" />
             <div><strong>{{ ex.name }}</strong> <small>{{ [ex.equipment,ex.body_part || catalogEntry(catalog,ex)?.category_name].filter(Boolean).join(' · ') }}</small></div>
           </div>
-          <p v-if="ex.kind === 'CARDIO'">{{ ((ex.duration_seconds || 0)/60).toLocaleString('ko-KR') }}분 {{ ex.distance_km ? ex.distance_km + ' km' : '' }}</p>
+          <p v-if="ex.kind === 'CARDIO'">{{ cardioLabel(ex) }}</p>
           <p v-for="(set,j) in groups(ex.sets)" :key="j">
             {{ set.reps == null ? '횟수 미상' : set.reps + '회' }} × {{ set.set_count }}세트
             {{ set.weight_kg == null ? '' : ' · ' + set.weight_kg + ' kg' }}

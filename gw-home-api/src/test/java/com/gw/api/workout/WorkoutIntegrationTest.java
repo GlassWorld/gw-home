@@ -234,6 +234,40 @@ class WorkoutIntegrationTest {
         return mvc.perform(patch(TOOL+path).header("Authorization",tool).contentType("application/json").content(body));
     }
 
+    @Test void runningAndParts() throws Exception {
+        var id = UUID.randomUUID();
+        String input = """
+            {"uuid":"%s","date":"2026-12-15","exercises":[
+              {"name":"어시스트 풀업","kind":"STRENGTH","sets":[{"weight_type":"BODY","set_count":3}]},
+              {"name":"러닝","kind":"CARDIO","duration_seconds":1521,"distance_km":2.71,"speed_kmh":6.4,"heart_rate_bpm":0,"calories_kcal":210},
+              {"name":"걷기","kind":"CARDIO","duration_seconds":300,"distance_km":1}]}
+            """.formatted(id);
+        mvc.perform(post(TOOL+"sessions").header("Authorization",tool).contentType("application/json").content(input))
+                .andExpect(status().isOk());
+        var saved = latest("sessions");
+        org.junit.jupiter.api.Assertions.assertFalse(saved.at("/exercises/1/heart_rate_bpm").isNumber());
+        change("sessions/"+id,saved.get("updated_at").asText(),"\"exercise_number\":2,\"heart_rate_bpm\":132")
+                .andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertEquals(6.4, latest("sessions").at("/exercises/1/speed_kmh").asDouble());
+        String more = """
+            {"uuid":"%s","date":"2026-12-15","exercises":[
+              {"name":"풀업","kind":"STRENGTH","sets":[{"weight_type":"BODY","set_count":2}]},
+              {"name":"달리기","kind":"CARDIO","duration_seconds":600}]}
+            """.formatted(UUID.randomUUID());
+        mvc.perform(post(TOOL+"sessions").header("Authorization",tool).contentType("application/json").content(more))
+                .andExpect(status().isOk());
+        mvc.perform(get(TOOL+"stats"+RANGE).header("Authorization",tool))
+                .andExpect(jsonPath("$.data.parts[0].name").value("등"))
+                .andExpect(jsonPath("$.data.parts[0].sets").value(5))
+                .andExpect(jsonPath("$.data.parts[0].days").value(1))
+                .andExpect(jsonPath("$.data.running.count").value(2))
+                .andExpect(jsonPath("$.data.running.seconds").value(2121))
+                .andExpect(jsonPath("$.data.running.pace_seconds").value(561))
+                .andExpect(jsonPath("$.data.running.average_speed_kmh").value(6.41))
+                .andExpect(jsonPath("$.data.series[0].running.heart_rates[0]").value(132))
+                .andExpect(jsonPath("$.data.running.calories_kcal").value(210));
+    }
+
     @Test void patchSingleSetAndCardio() throws Exception {
         var id = UUID.randomUUID();
         var path = "sessions/"+id;

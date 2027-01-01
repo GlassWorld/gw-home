@@ -2,7 +2,7 @@ import { shiftDate, indicators, searchKey, weights, type Indicator, type Measure
 
 export const metrics = {
   attendance: '운동일', sets: '근력 세트', part: '부위별 구성', exercise: '종목별 성장',
-  volume: '총 중량', cardio: '유산소 시간', distance: '유산소 거리', body: '인바디'
+  volume: '총 중량', running: '러닝', cardio: '유산소 시간', distance: '유산소 거리', body: '인바디'
 }
 export type Metric = keyof typeof metrics
 export interface Point { date: string, value: number, label: string, uuid?: string, note?: string }

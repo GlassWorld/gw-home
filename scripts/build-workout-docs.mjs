@@ -44,11 +44,18 @@ const array = items=>({type:'array',items})
 const ref = key=>({$ref:'#/components/schemas/'+key})
 const totals = object({days:integer,sessions:integer,sets:integer,reps:integer,volume_kg:number,cardio_seconds:integer,excluded_count:integer})
 const page = item=>object({content:array(item),page:integer,size:integer,total_count:integer,total_pages:integer})
-const types = {Totals:totals}
+const types = {
+  Totals:totals,
+  Part:object({name:text,sets:integer,days:integer,exercises:{type:'object',additionalProperties:integer}}),
+  Running:object({count:integer,seconds:integer,distance_km:nullable(number),timed_seconds:integer,
+    calories_kcal:nullable(integer),distances:integer,calories:integer,heart_rates:array(integer),
+    average_speed_kmh:nullable(number),pace_seconds:nullable(integer)})
+}
+const summary = {totals:ref('Totals'),parts:array(ref('Part')),running:ref('Running')}
 const results = {
   rules:object({content:nullable(text),updated_at:nullable({type:'string',format:'date-time'})},['content','updated_at']),
   catalog:array(object({uuid,category:text,category_name:text,name:text,icon_key:text,kind:text,weight_type:nullable(text)})),
-  stats:object({totals:ref('Totals'),series:array(object({date,totals:ref('Totals')}))})
+  stats:object({...summary,series:array(object({date,...summary}))})
 }
 
 // HTTP 요청은 연결 서버가 만든 UUID를 사용한다. MCP 요청 번호는 Home에 전송하지 않는다.
@@ -69,7 +76,6 @@ for (const [name,kind,key] of [['create_workout_session','sessions','Session'],[
     exercise.body_part={...text,maxLength:30}
     exercise.equipment={...text,maxLength:100}
     exercise.duration_seconds={...integer,minimum:1,maximum:86400}
-    exercise.distance_km={type:'number',exclusiveMinimum:0}
     exercise.sets.items.required=['weight_type']
     exercise.sets.items.properties.reps={...integer,minimum:1,maximum:100000}
   }
@@ -82,7 +88,7 @@ for (const [name,kind,key] of [['create_workout_session','sessions','Session'],[
   const outputFields=structuredClone(properties)
   if(kind==='sessions'){
     const exercise=outputFields.exercises.items.properties
-    for(const field of ['body_part','equipment','duration_seconds','distance_km']) exercise[field]=nullable(exercise[field])
+    for(const field of ['body_part','equipment','duration_seconds','distance_km','calories_kcal','speed_kmh','heart_rate_bpm']) exercise[field]=nullable(exercise[field])
     const set=exercise.sets.items.properties
     for(const field of ['weight_kg','reps']) set[field]=nullable(set[field])
   }

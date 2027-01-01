@@ -15,7 +15,7 @@ Home을 내 운동 기록의 기준으로 사용한다. 연결된 도구를 호�
 | 가능한 종목이나 중량 기준 확인 | `get_workout_catalog` | GET /catalog | 종목명, 분류명, 종류, 중량 기준 |
 | 지난 벤치프레스 중량 확인, 규칙 조회 후 운동 계획 작성 | `list_workout_sessions` | GET /sessions | 최신순 운동, 세트, 컨디션과 다음 운동 메모 |
 | 체중·골격근량·체지방률 변화 확인 | `list_inbody_measurements` | GET /inbody | 최신순 측정값, 측정 조건, 메모 |
-| 이번 달 운동 일수와 총중량 비교 | `get_workout_stats` | GET /stats | 기간 합계와 날짜별 통계 |
+| 이번 달 운동 일수와 총중량 비교 | `get_workout_stats` | GET /stats | 기간 합계와 날짜별 통계, 부위별 세트와 러닝 통계 |
 | 실제 수행한 운동 저장 | `create_workout_session` | POST /sessions | UUID, 날짜, 합계, Home 링크 |
 | 실제 측정한 인바디 저장 | `create_inbody_measurement` | POST /inbody | UUID, 날짜, Home 링크 |
 | 기존 운동의 세트·유산소·메모 정정 | `update_workout_session` | PATCH /sessions/{uuid} | UUID, 날짜, 변경 후 합계, Home 링크 |
@@ -72,7 +72,7 @@ Home을 내 운동 기록의 기준으로 사용한다. 연결된 도구를 호�
 }
 ```
 
-- 근력은 같은 세트를 `set_count`로 묶는다. 시간은 묻지 않는다. 종목당 최대 100세트, 회차당 최대 500세트다. 유산소는 초 단위 시간 필수, 거리 `distance_km`는 선택이며 세트는 생략한다.
+- 근력은 같은 세트를 `set_count`로 묶는다. 시간은 묻지 않는다. 종목당 최대 100세트, 회차당 최대 500세트다. 유산소는 초 단위 시간 필수, 거리 `distance_km`, 열량 `calories_kcal`, 표시 속도 `speed_kmh`, 심박수 `heart_rate_bpm`는 선택이며 세트는 생략한다.
 - `TOTAL`은 전체 중량, `PAIR`는 양손 동시 수행 시 한 손 중량, `PER_HAND`는 한 손 중량만 알고 양손 동시 수행 여부가 불명확한 경우다. `BODY`는 맨몸이므로 중량을 생략하며 `ASSIST`는 보조 중량이다.
 - 회차에 `condition_memo`, `memo`, `next_memo`를 선택적으로 기록한다.
 
@@ -105,7 +105,7 @@ Home을 내 운동 기록의 기준으로 사용한다. 연결된 도구를 호�
 {"uuid":"12345678-1234-4321-8765-123456789abc","updated_at":"2026-12-15T01:00:00.123456Z","exercise_number":1,"set_number":3,"weight_kg":55}
 ```
 
-근력은 두 번호와 `weight_kg` 또는 `reps`를 쓴다. 유산소는 `exercise_number`와 `duration_seconds` 또는 `distance_km`를 쓴다. 회차 메모만 변경할 때는 번호 없이 `condition_memo`, `memo`, `next_memo` 중 필요한 값만 넣는다. 날짜·종목 구성·세트 수·중량 기준 변경은 Home에서 한다.
+근력은 두 번호와 `weight_kg` 또는 `reps`를 쓴다. 유산소는 `exercise_number`와 `duration_seconds`, `distance_km`, `calories_kcal`, `speed_kmh`, `heart_rate_bpm` 중 바뀐 값만 쓴다. 회차 메모만 변경할 때는 번호 없이 `condition_memo`, `memo`, `next_memo` 중 필요한 값만 넣는다. 날짜·종목 구성·세트 수·중량 기준 변경은 Home에서 한다.
 
 ### update_inbody_measurement
 

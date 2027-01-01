@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { catalogEntry, exerciseIconKey, groups, weights, type CatalogItem, type Exercise, type Session, type SetEntry } from '../types/workout'
+import { cardioLabel, catalogEntry, exerciseIconKey, groups, weights, type CatalogItem, type Exercise, type Session, type SetEntry } from '../types/workout'
 import { matchingExercise } from '../types/trends'
 import ExerciseIcon from './ExerciseIcon.vue'
 import ExercisePicker from './ExercisePicker.vue'
@@ -45,7 +45,7 @@ function choose(item: CatalogItem) {
   const previous = catalogEntry(props.catalog, ex)
   const filled = ex.sets.some(set => set.weight_kg != null || set.reps != null || set.set_count !== 1)
   if (ex.kind !== item.kind) {
-    if ((filled || ex.duration_seconds || ex.distance_km) && !window.confirm('운동 유형을 변경하면 기존 세트 또는 유산소 수치가 지워집니다. 변경할까요?')) return
+    if ((filled || ex.duration_seconds || ex.distance_km || ex.speed_kmh || ex.heart_rate_bpm || ex.calories_kcal != null) && !window.confirm('운동 유형을 변경하면 기존 세트 또는 유산소 수치가 지워집니다. 변경할까요?')) return
     ex.kind = item.kind
     changeKind(ex)
   }
@@ -63,10 +63,28 @@ function changeKind(ex: Exercise) {
   ex.sets = ex.kind === 'CARDIO' ? [] : [blankSet()]
   ex.duration_seconds = null
   ex.distance_km = null
+  ex.speed_kmh = null
+  ex.calories_kcal = null
+  ex.heart_rate_bpm = null
+  ex.body_part = null
+}
+function timeInput(ex: Exercise, event: Event, minutes: boolean) {
+  const value = Number((event.target as HTMLInputElement).value)
+  const seconds = ex.duration_seconds || 0
+  ex.duration_seconds = minutes ? value*60 + seconds%60 : Math.floor(seconds/60)*60 + value
+}
+function metricInput(event: Event) {
+  const input = event.target as HTMLInputElement
+  return input.value === '' ? null : input.valueAsNumber
 }
 function submit() {
   warning.value = ''
   for (const ex of draft.value.exercises) {
+    if (ex.kind === 'CARDIO' && (!ex.duration_seconds || ex.duration_seconds > 86400)) {
+      warning.value = '운동 시간은 1초부터 24시간까지 입력하세요.'
+      return
+    }
+    if (ex.heart_rate_bpm === 0) ex.heart_rate_bpm = null
     if (!ex.name.trim()) { warning.value = '운동 종목을 입력하세요.'; return }
     if (ex.sets.reduce((sum, item) => sum + item.set_count, 0) > 100) {
       warning.value = '종목마다 최대 100세트까지 입력할 수 있습니다.'
@@ -121,10 +139,20 @@ function submit() {
         </div>
         <CommonBaseButton variant="secondary" @click="ex.sets.push({ ...ex.sets[ex.sets.length - 1]!, set_count: 1 })">+ 한 줄 더</CommonBaseButton>
       </template>
-      <div v-else class="line">
-        <label>운동 시간 (분)<input type="number" inputmode="decimal" :value="ex.duration_seconds ? ex.duration_seconds / 60 : ''" required min="0.01" step="any" max="1440" @input="ex.duration_seconds = Math.round(Number(($event.target as HTMLInputElement).value) * 60)"></label>
-        <label>거리 (km)<input v-model.number="ex.distance_km" type="number" min="0.001" step="0.001" inputmode="decimal" placeholder="선택"></label>
-      </div>
+      <template v-else>
+        <div class="columns">
+          <label>운동 시간 (분)<input type="number" inputmode="numeric" :value="ex.duration_seconds ? Math.floor(ex.duration_seconds/60) : ''" min="0" max="1440" placeholder="0" @input="timeInput(ex,$event,true)"></label>
+          <label>초<input type="number" inputmode="numeric" :value="ex.duration_seconds ? ex.duration_seconds%60 : ''" min="0" max="59" placeholder="0" @input="timeInput(ex,$event,false)"></label>
+          <label>거리 (km)<input :value="ex.distance_km" type="number" min="0.001" max="99999.999" step="0.001" inputmode="decimal" placeholder="선택" @input="ex.distance_km=metricInput($event)"></label>
+        </div>
+        <div class="columns">
+          <label>열량 (kcal)<input :value="ex.calories_kcal" type="number" min="0" inputmode="numeric" placeholder="선택" @input="ex.calories_kcal=metricInput($event)"></label>
+          <label>기기 속도 (km/h)<input :value="ex.speed_kmh" type="number" min="0.001" max="999.999" step="0.001" inputmode="decimal" placeholder="선택" @input="ex.speed_kmh=metricInput($event)"></label>
+          <label>심박수 (bpm)<input :value="ex.heart_rate_bpm" type="number" min="0" max="999" inputmode="numeric" placeholder="선택" @input="ex.heart_rate_bpm=metricInput($event)"></label>
+        </div>
+        <small v-if="ex.duration_seconds">{{ cardioLabel(ex) }}</small>
+        <small>러닝 통계에는 ‘달리기’ 또는 ‘러닝’으로 기록하세요. 심박수 0은 미측정으로 처리합니다.</small>
+      </template>
       <details>
         <summary>기구 · 운동 부위</summary>
         <div class="line"><label>기구<input v-model.trim="ex.equipment" maxlength="100"></label><label>주 운동 부위<input v-model.trim="ex.body_part" maxlength="30"></label></div>
