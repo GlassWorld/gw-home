@@ -28,6 +28,9 @@ public final class WorkoutDtos {
             @Size(max=30) String bodyPart, @NotNull @Pattern(regexp="STRENGTH|CARDIO") String kind,
             @Positive @Max(86400) Integer durationSeconds,
             @Positive @Digits(integer=5, fraction=3) BigDecimal distanceKm,
+            @PositiveOrZero Integer caloriesKcal,
+            @Positive @Digits(integer=3, fraction=3) BigDecimal speedKmh,
+            @PositiveOrZero @Max(999) Integer heartRateBpm,
             @Size(max=100) List<@NotNull @Valid SetEntry> sets) {}
 
     public record Session(
@@ -52,6 +55,10 @@ public final class WorkoutDtos {
 
     public record Totals(long days, int sessions, int sets, long reps, BigDecimal volumeKg,
                          long cardioSeconds, int excludedCount) {}
-    public record Day(LocalDate date, Totals totals) {}
-    public record Stats(Totals totals, List<Day> series) {}
+    public record Day(LocalDate date, Totals totals, List<Part> parts, Running running) {}
+    public record Part(String name, int sets, int days, java.util.Map<String, Integer> exercises) {}
+    public record Running(int count, long seconds, BigDecimal distanceKm, long timedSeconds,
+                          Long caloriesKcal, int distances, int calories, List<Integer> heartRates,
+                          BigDecimal averageSpeedKmh, Long paceSeconds) {}
+    public record Stats(Totals totals, List<Day> series, List<Part> parts, Running running) {}
 }

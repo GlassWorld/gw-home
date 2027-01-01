@@ -2,7 +2,8 @@
 import ExerciseIcon from './ExerciseIcon.vue'
 import ActivityCalendar from './ActivityCalendar.vue'
 import TrendLine from './TrendLine.vue'
-import { catalogEntry, exerciseIconKey, localDate, shiftDate, type CatalogItem, type Session, type Stats } from '../types/workout'
+import WorkoutBreakdown from './WorkoutBreakdown.vue'
+import { exerciseIconKey, localDate, shiftDate, type CatalogItem, type Session, type Stats } from '../types/workout'
 import { metrics, monday, periods, strengthHistory, strengthPoints, summarize, type Metric } from '../types/trends'
 
 const props = defineProps<{ catalog: CatalogItem[], stats: Stats, sessions: Session[], start:string, end:string, metric:Metric }>()
@@ -20,15 +21,6 @@ watch(history,items=>{
   selected.value = items.keys().next().value || ''
 },{immediate:true})
 const points = computed(()=>current.value ? strengthPoints(current.value.days) : [])
-const parts = computed(()=>{
-  const counts = new Map<string,number>()
-  for (const session of props.sessions) for (const exercise of session.exercises) {
-    if (exercise.kind !== 'STRENGTH') continue
-    const part = exercise.body_part || catalogEntry(props.catalog,exercise)?.category_name || '미분류'
-    counts.set(part,(counts.get(part)||0)+exercise.sets.reduce((sum,set)=>sum+set.set_count,0))
-  }
-  return [...counts].sort((left,right)=>right[1]-left[1])
-})
 const format = (value:number)=>value.toLocaleString('ko-KR',{maximumFractionDigits:2})
 const calendarWeek = computed(()=>{
   const start = monday(props.end)
@@ -85,16 +77,8 @@ watch([strip,chosen],()=>{
         :unit="current?.type==='BODY' ? '회' : 'kg'" @open="emit('open',$event.date)" />
       <CommonBaseState v-else state="empty" message="비교할 중량 또는 반복 기록이 없습니다." />
     </template>
-    <template v-else-if="metric==='part'">
-      <CommonBaseState v-if="!parts.length" state="empty" message="근력 기록이 없습니다." />
-      <div v-for="[part,count] in parts" :key="part">
-        <div class="line"><span>{{ part }}</span><strong>{{ count }}세트</strong></div>
-        <div class="track"><div :style="{width:100*count/(parts[0]?.[1] || 1)+'%'}" /></div>
-      </div>
-      <details v-if="parts.length"><summary>표로 보기</summary>
-        <table><tbody><tr v-for="[part,count] in parts" :key="part"><th>{{ part }}</th><td>{{ count }}세트</td></tr></tbody></table>
-      </details>
-    </template>
+    <WorkoutBreakdown v-else-if="metric==='part' || metric==='running'" :key="metric" :metric="metric"
+      :stats="stats" :start="start" :end="end" @open="emit('open',$event)" />
     <template v-else>
       <div class="line">
         <h3>{{ metric==='volume' && monthly ? '월간' : '주간' }} {{ metrics[metric] }}</h3>
@@ -130,8 +114,6 @@ watch([strip,chosen],()=>{
 </template>
 
 <style scoped>
-.track { height:10px; background:var(--color-surface-strong); }
-.track div { height:100%; background:var(--color-primary); }
 .bars { display:flex; gap:6px; overflow:auto; padding:3px; }
 .bars button { flex:1 0 39px; font:inherit; font-size:.75rem; background:none; border:none; padding:0; color:var(--color-text-muted); cursor:pointer; }
 .bars span { display:flex; align-items:end; height:120px; background:var(--color-surface-muted); margin-bottom:5px; }

@@ -22,7 +22,8 @@ public class WorkoutConvert {
     private final ObjectMapper json;
     private final Validator validator;
     private static final Set<String> SESSION_FIELDS = Set.of("updated_at", "exercise_number", "set_number",
-            "reps", "weight_kg", "duration_seconds", "distance_km", "memo", "condition_memo", "next_memo");
+            "reps", "weight_kg", "duration_seconds", "distance_km", "calories_kcal", "speed_kmh", "heart_rate_bpm",
+            "memo", "condition_memo", "next_memo");
     private static final Set<String> MEASUREMENT_FIELDS = Set.of("updated_at", "weight_kg", "skeletal_muscle_kg",
             "body_fat_kg", "body_fat_percent", "bmi", "basal_metabolic_rate_kcal", "visceral_fat_level",
             "score", "waist_hip_ratio", "condition", "device_name", "memo");
@@ -79,7 +80,8 @@ public class WorkoutConvert {
     public Session patchSession(Session old, ObjectNode changes) {
         checkFields(changes, SESSION_FIELDS);
         boolean strength = changes.has("weight_kg") || changes.has("reps");
-        boolean cardio = changes.has("duration_seconds") || changes.has("distance_km");
+        boolean cardio = changes.has("duration_seconds") || changes.has("distance_km")
+                || changes.has("calories_kcal") || changes.has("speed_kmh") || changes.has("heart_rate_bpm");
         if ((strength && cardio) || changes.has("exercise_number") != (strength || cardio)
                 || changes.has("set_number") != strength) invalid();
         List<Exercise> exercises = new ArrayList<>(old.exercises());
@@ -96,7 +98,10 @@ public class WorkoutConvert {
             }
             exercises.set(index, new Exercise(exercise.name(), exercise.equipment(), exercise.bodyPart(), exercise.kind(),
                     integer(changes, "duration_seconds", exercise.durationSeconds()),
-                    decimal(changes, "distance_km", exercise.distanceKm()), sets));
+                    decimal(changes, "distance_km", exercise.distanceKm()),
+                    integer(changes, "calories_kcal", exercise.caloriesKcal()),
+                    decimal(changes, "speed_kmh", exercise.speedKmh()),
+                    integer(changes, "heart_rate_bpm", exercise.heartRateBpm()), sets));
         }
         return validated(new Session(old.uuid(), old.date(), string(changes, "condition_memo", old.conditionMemo()),
                 string(changes, "memo", old.memo()), string(changes, "next_memo", old.nextMemo()), exercises, old.updatedAt()));
@@ -166,6 +171,7 @@ public class WorkoutConvert {
         return WktExVo.builder().mbrAcctIdx(parent.getMbrAcctIdx()).wktSessIdx(parent.getIdx())
                 .sortOrd(order).exNm(input.name()).eqpNm(input.equipment()).partCd(input.bodyPart())
                 .kindCd(input.kind()).durSec(input.durationSeconds()).distKm(input.distanceKm())
+                .calKcal(input.caloriesKcal()).spdKmh(input.speedKmh()).hrBpm(input.heartRateBpm())
                 .createdBy(parent.getCreatedBy()).build();
     }
 
@@ -182,7 +188,8 @@ public class WorkoutConvert {
         for (var ex : input.exercises()) {
             List<SetEntry> sets = new ArrayList<>();
             boolean cardio = "CARDIO".equals(ex.kind());
-            if (cardio && ex.durationSeconds() == null || !cardio && ex.distanceKm() != null) invalid();
+            if (cardio && ex.durationSeconds() == null || !cardio && (ex.distanceKm() != null
+                    || ex.caloriesKcal() != null || ex.speedKmh() != null || ex.heartRateBpm() != null)) invalid();
             if (ex.sets() != null) for (var set : ex.sets()) {
                 if ("BODY".equals(set.weightType()) && set.weightKg() != null) invalid();
                 int count = set.setCount() == null ? 1 : set.setCount();
@@ -192,7 +199,8 @@ public class WorkoutConvert {
             }
             if (cardio != sets.isEmpty()) invalid();
             exercises.add(new Exercise(ex.name().strip(), ex.equipment(), ex.bodyPart(), ex.kind(),
-                    ex.durationSeconds(), number(ex.distanceKm()), sets));
+                    ex.durationSeconds(), number(ex.distanceKm()), ex.caloriesKcal(), number(ex.speedKmh()),
+                    Integer.valueOf(0).equals(ex.heartRateBpm()) ? null : ex.heartRateBpm(), sets));
         }
         return new Session(input.uuid(), input.date(), input.conditionMemo(), input.memo(), input.nextMemo(), exercises, null);
     }

@@ -23,6 +23,9 @@ export interface Exercise {
   body_part?: string | null
   distance_km?: number | null
   duration_seconds?: number | null
+  calories_kcal?: number | null
+  speed_kmh?: number | null
+  heart_rate_bpm?: number | null
   sets: SetEntry[]
 }
 
@@ -131,9 +134,51 @@ export interface Totals {
   excluded_count: number
 }
 
-export interface Stats {
+export interface Part {
+  name: string
+  days: number
+  sets: number
+  exercises: Record<string,number>
+}
+
+export interface Running {
+  count: number
+  seconds: number
+  distance_km?: number | null
+  timed_seconds: number
+  calories_kcal?: number | null
+  distances: number
+  calories: number
+  heart_rates: number[]
+  average_speed_kmh?: number | null
+  pace_seconds?: number | null
+}
+
+interface Summary {
   totals: Totals
-  series: { date: string, totals: Totals }[]
+  parts: Part[]
+  running: Running
+}
+
+export interface Stats extends Summary {
+  series: (Summary & { date: string })[]
+}
+
+export function duration(seconds: number) {
+  return Math.floor(seconds/60)+'분 '+seconds%60+'초'
+}
+
+export function cardioLabel(ex: Exercise) {
+  const seconds = ex.duration_seconds || 0
+  const values = [duration(seconds)]
+  if (ex.distance_km) values.push(ex.distance_km+' km')
+  if (ex.calories_kcal != null) values.push(ex.calories_kcal+' kcal')
+  if (ex.speed_kmh) values.push('기기 '+ex.speed_kmh+' km/h')
+  if (ex.heart_rate_bpm) values.push(ex.heart_rate_bpm+' bpm')
+  if (seconds && ex.distance_km) {
+    values.push('평균 '+Number((ex.distance_km*3600/seconds).toFixed(2))+' km/h',duration(Math.round(seconds/ex.distance_km))+'/km')
+  }
+  return values.join(' · ')
 }
 
 export function localDate(date = new Date()) {

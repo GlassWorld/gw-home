@@ -12,6 +12,29 @@ ChatGPT 운동 프로젝트에 전달할 문서는 [GPT용 지침과 API 목록]
 
 Home의 [운동 관리 API](../common/api-contract.md#운동-관리-api)와 [개인용 Sites MCP 서버](../../deploy/workout-connector/server/index.js)를 연결했다. 개인 계정 하나가 자신의 Home 계정 하나에서 종목·운동·인바디·운동 통계를 조회하고 운동과 인바디를 신규 등록하거나 부분 수정할 수 있다. 운동·인바디 기록 삭제는 Home에서만 가능하다. 개인 규칙은 조회·등록·추가·수정·삭제가 가능하다.
 
+## 프로젝트에서 Sites 배포
+
+[deploy/workout-connector](../../deploy/workout-connector)를 원본으로 관리한다. 2026-12-17에 [Home 운동 기록](https://gw-home-workout-1216.plushbetta256.chatgpt.site) 비공개 v5의 소스 커밋 `39146689605b9ba54f8084f3eaa6cbeed1adf221`을 가져왔다. 서버와 호스팅 설정은 그대로 유지하고 빌드 경로와 테스트를 보강했다. Sites 저장소는 게시할 때 프로젝트 파일을 전달하는 용도로 사용한다. gw-home 푸시와 프런트 배포는 Sites를 자동 갱신하지 않는다.
+
+1. 프로젝트에서 서버와 테스트를 함께 수정한다. 저장소 루트에서 Node.js 24로 아래 명령을 실행한다. 빌드 결과는 `deploy/workout-connector/dist/`에 생성된다.
+
+   ```sh
+   node scripts/test-workout-connector.mjs
+   node deploy/workout-connector/build.mjs
+   node scripts/build-workout-docs.mjs
+   ```
+
+2. Codex에서 Sites 스킬로 `.openai/hosting.json`의 기존 프로젝트를 연다. 소유자 전용 접근을 확인하고 Sites 소스 도우미로 별도 체크아웃을 준비한다. 인증 정보는 도우미의 숨김 표준 입력으로만 전달한다.
+3. 아래 첫 명령으로 비교한다. 차이가 있으면 파일 이름과 HEAD를 출력하고 종료 코드 1을 반환한다. 해당 파일을 `git diff --no-index`로 검토한다. 운영에만 있는 변경은 프로젝트에 먼저 반영하고 검증한다. 두 번째 명령의 경로와 SHA는 실제 체크아웃 경로와 검토한 전체 커밋 값으로 바꾼다.
+
+   ```sh
+   node scripts/sync-workout-connector.mjs "<checkout_path>"
+   node scripts/sync-workout-connector.mjs "<checkout_path>" --apply "<HEAD>"
+   ```
+
+4. `--apply`는 프로젝트 ID, HEAD, 작업 트리와 테스트를 확인한 뒤 지정된 다섯 파일만 로컬 체크아웃에 복사한다. 비교 명령을 다시 실행해 일치 여부를 확인하고 체크아웃의 Git 변경 내역을 검토한다. 파일 구성을 변경할 때는 동기화 스크립트의 파일 목록과 빌드 대상도 확인한다.
+5. Sites 소스 도우미에 열기 결과와 `[["node","test.mjs"],["node","build.mjs"]]`를 전달해 패키징한다. 반환된 프로젝트 ID, 커밋과 아카이브로 기존 비공개 Site에 게시한다. 런타임 환경 변수는 유지한다. 배포 성공 후 같은 기간의 `get_workout_stats`와 `list_workout_sessions`를 호출해 세션 수와 `total_count`를 대조한다. 목록의 `structuredContent`와 텍스트 JSON이 일치하고 마지막 페이지 다음에는 `content: []`가 오는지 확인한다.
+
 ## DB와 앱 적용 순서
 
 1. 기존 Home DB에 [운동 설치 SQL](../../gw-home-infra-db/src/main/resources/sql/ddl/workout/workout-migrate.sql)을 한 번 실행한다. 기존 운동 4개 테이블이 있다면 이 단계는 건너뛴다. 이어서 [종목 목록 SQL](../../gw-home-infra-db/src/main/resources/sql/ddl/workout/workout-catalog.sql)을 적용한다. 기존 DB에는 [운동 키 테이블](../../gw-home-infra-db/src/main/resources/sql/ddl/workout/workout-api-key.sql)도 한 번 설치한다. 이미 키까지 설치했다면 [운동 규칙 테이블](../../gw-home-infra-db/src/main/resources/sql/ddl/workout/tb_wkt_rule.sql)만 추가한다. 신규 설치 시에도 규칙 테이블을 포함한다. 빈 DB는 [통합 DDL](../all-ddl.sql) 26개를 사용한다. 두 방법을 중복 실행하지 않는다.
@@ -64,6 +87,18 @@ Sites의 `HOME_API_ORIGIN`은 `https://home.glassworld.co.kr`이다. 경로는 �
 운동·인바디 수정은 기존 운동 키를 재발급할 필요 없이 사용할 수 있다. 수정 전 목록을 조회해 UUID는 경로에, updated_at과 변경값만 JSON 본문에 넣는다. MCP 입력에는 uuid도 함께 넣는다. 409 또는 응답 유실 시 다시 조회해 비교하며 자동 재등록하지 않는다. [부분 수정 예시](workout-gpt.md#기존-기록-수정)를 참조한다.
 
 규칙과 종목 조회에는 입력이 없다. 나머지 조회는 현지 날짜 기준으로 양끝 포함 최대 366일을 지정한다. 예를 들어 운동 이력에 `{"from":"2026-12-01","to":"2026-12-15","page":1,"size":5}`를 전달한다. 이력의 page는 1부터, size는 1~20(기본 5)이며 total_pages까지 이어서 조회한다. 통계에는 from과 to만 보낸다.
+
+### 부위와 러닝 통계
+
+- 기간 및 일별 `parts`에는 주 부위별 세트 수, 운동일 수와 종목별 세트 수가 포함된다. 직접 지정한 부위, 종목 목록, 별칭 순으로 집계한다. 미분류는 Home 일일 기록에서 주 운동 부위를 지정하면 반영된다.
+- 사진 등록 요청이 있을 때 러닝으로 확인된 운동은 종목명을 러닝으로 입력한다. 예를 들어 25분 21초, 2.71km, 210kcal, 표시 속도 6.4km/h, 심박수 0이면 아래처럼 보낸다. 심박수 0은 생략한다. 기기 이름만으로 걷기와 달리기를 추정하지 않는다.
+
+```json
+{"name":"러닝","kind":"CARDIO","duration_seconds":1521,"distance_km":2.71,"calories_kcal":210,"speed_kmh":6.4}
+```
+
+- 유산소 수정에는 종목 번호와 바뀐 값만 지정한다. 심박수는 `heart_rate_bpm`이다. 속도는 기기 표시값이며 평균 속도를 대신 입력하지 않는다.
+- `running`의 count와 seconds에는 시간만 기록한 러닝도 포함한다. distances는 거리 입력 건수, timed_seconds는 그 시간 합계다. 이 기록만으로 average_speed_kmh와 pace_seconds(초/km)를 계산한다. calories는 열량 입력 건수, calories_kcal는 열량 합계다. heart_rates는 측정된 기기 표시값 목록이다. 러닝, 달리기, 조깅은 포함하고 트레드밀 단독 명칭은 제외한다.
 
 등록 도구 호출자는 각 기록에 고유한 request_id를 붙인다. 재전송 시 같은 값을 사용한다. 연결 서버가 사용자·종류·요청 번호로 UUID를 계산하고 request_id를 uuid로 바꿔 Home에 보낸다. 동일 UUID에 다른 내용이나 삭제된 기록이 있으면 409다. 요청 번호를 바꾸면 별도 등록된다. Home UI는 직접 UUID를 생성하며 같은 형식의 본문을 로그인 API에 전송한다.
 

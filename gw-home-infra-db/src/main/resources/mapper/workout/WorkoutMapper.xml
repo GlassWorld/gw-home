@@ -73,6 +73,7 @@
                (SELECT json_agg(json_build_object(
                     'name', e.ex_nm, 'equipment', e.eqp_nm, 'body_part', e.part_cd, 'kind', e.kind_cd,
                     'duration_seconds', e.dur_sec, 'distance_km', e.dist_km,
+                    'calories_kcal', e.cal_kcal, 'speed_kmh', e.spd_kmh, 'heart_rate_bpm', e.hr_bpm,
                     'sets', COALESCE((SELECT json_agg(json_build_object(
                         'weight_type', t.wt_cd, 'weight_kg', t.wt_kg, 'reps', t.reps, 'set_count', 1
                     ) ORDER BY t.set_no)
@@ -130,9 +131,9 @@
 
     <!-- 수행 종목 등록 -->
     <insert id="insertExercise" useGeneratedKeys="true" keyProperty="idx" keyColumn="wkt_ex_idx">
-        INSERT INTO tb_wkt_ex (mbr_acct_idx, wkt_sess_idx, sort_ord, ex_nm, eqp_nm, part_cd, kind_cd, dur_sec, dist_km, created_by)
+        INSERT INTO tb_wkt_ex (mbr_acct_idx, wkt_sess_idx, sort_ord, ex_nm, eqp_nm, part_cd, kind_cd, dur_sec, dist_km, cal_kcal, spd_kmh, hr_bpm, created_by)
         VALUES
-            (#{mbrAcctIdx}, #{wktSessIdx}, #{sortOrd}, #{exNm}, #{eqpNm}, #{partCd}, #{kindCd}, #{durSec}, #{distKm}, #{createdBy})
+            (#{mbrAcctIdx}, #{wktSessIdx}, #{sortOrd}, #{exNm}, #{eqpNm}, #{partCd}, #{kindCd}, #{durSec}, #{distKm}, #{calKcal}, #{spdKmh}, #{hrBpm}, #{createdBy})
     </insert>
 
     <!-- 본인의 활성 수행 종목 기록만 소프트 삭제한다. -->

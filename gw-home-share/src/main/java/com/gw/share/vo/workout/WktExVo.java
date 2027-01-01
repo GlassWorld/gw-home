@@ -16,4 +16,7 @@ public class WktExVo extends BaseVo {
     private String kindCd;
     private Integer durSec;
     private BigDecimal distKm;
+    private Integer calKcal;
+    private BigDecimal spdKmh;
+    private Integer hrBpm;
 }

@@ -59,7 +59,16 @@ const service = http.createServer(async (req,res) => {
     const counts = new Map()
     for (const row of rows.sessions.filter(inRange)) counts.set(row.date,(counts.get(row.date)||0)+1)
     const series = [...counts].map(([date,sessions])=>({date,totals:{...totals,sessions}})).reverse()
-    data = { totals:{...totals,days:series.length}, series }
+    const running = {count:1,seconds:1521,distance_km:2.71,timed_seconds:1521,calories_kcal:210,distances:1,calories:1,
+      average_speed_kmh:6.41,pace_seconds:561,heart_rates:[]}
+    const emptyRun = {count:0,seconds:0,timed_seconds:0,distances:0,calories:0,heart_rates:[]}
+    const legs = {name:'하체',sets:series.length*3,days:series.length,exercises:{'레그 프레스':series.length*3}}
+    const unknown = {name:'미분류',sets:2,days:1,exercises:{'테스트 종목':2}}
+    const parts = series.length===2 ? [legs,unknown] : series.length ? [legs] : []
+    data = { totals:{...totals,days:series.length,sets:parts.reduce((sum,item)=>sum+item.sets,0)}, parts,
+      running:series.length ? running : emptyRun,
+      series:series.map((row,index)=>({...row,running:index===0 ? running : emptyRun,
+        parts:[{...legs,sets:3,days:1},...(index===0 && parts.length===2 ? [unknown] : [])]})) }
   }
   if (rows[kind]) {
     if (req.method === 'GET') {
@@ -231,6 +240,24 @@ const service = http.createServer(async (req,res) => {
     await page.getByLabel('운동 시간 (분)').waitFor()
     await page.getByText('기구 · 운동 부위').click()
     assert.equal(await page.getByLabel('주 운동 부위').inputValue(),'유산소')
+    await fill('운동 종목','러닝')
+    await fill('운동 시간 (분)','25')
+    await fill('초','21')
+    await fill('거리 (km)','2.71')
+    await fill('열량 (kcal)','210')
+    await fill('기기 속도 (km/h)','6.4')
+    await fill('심박수 (bpm)','0')
+    await click('운동 등록')
+    await page.getByText(/25분 21초 · 2.71 km · 210 kcal · 기기 6.4 km\/h · 평균 6.41 km\/h · 9분 21초\/km/).waitFor()
+    const run=rows.sessions[0].exercises[0]
+    assert.equal(run.duration_seconds,1521)
+    assert.equal(run.heart_rate_bpm,null)
+    await click('수정')
+    assert.equal(await page.getByLabel('초',{exact:true}).inputValue(),'21')
+    await click('취소')
+    await click('삭제')
+    await click('삭제 확인')
+    await page.getByText('등록한 기록이 없습니다.').waitFor()
     catalogError = true
     await page.reload()
     await page.getByText(/종목 그림을 불러오지/).waitFor()
@@ -325,6 +352,21 @@ const service = http.createServer(async (req,res) => {
     assert.equal(await page.locator('.bars button').count(),3)
     await selectMetric('part')
     await page.getByText('미분류',{exact:true}).first().waitFor()
+    await page.getByText('6세트 · 2일 · 75%').waitFor()
+    await page.getByRole('button',{name:/미분류/}).click()
+    await page.getByText('테스트 종목',{exact:true}).waitFor()
+    await capture('parts')
+    await selectMetric('running')
+    await page.getByText('9분 21초/km',{exact:true}).waitFor()
+    await page.getByLabel('일별 추이').selectOption('heart_rates')
+    await page.getByText('이 기간에는 해당 수치가 없습니다.').waitFor()
+    await page.getByLabel('일별 추이').selectOption('average_speed_kmh')
+    await page.getByLabel('집계 단위').selectOption({label:'월간'})
+    for(const [width,height] of [[360,800],[390,844],[768,1024],[1280,800],[1440,900],[768,430]]) {
+      await page.setViewportSize({width,height})
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    }
+    await capture('running')
     requests=[]
     await selectMetric('body')
     assert.deepEqual(requests.map(item=>item.kind),['inbody'])
@@ -344,6 +386,10 @@ const service = http.createServer(async (req,res) => {
     await page.getByText('주간 근력 세트').waitFor()
     await fill('시작일',dateAt(0))
     await page.getByText('이 기간에 운동 기록이 없습니다.').waitFor()
+    await selectMetric('running')
+    await page.getByText('러닝 기록이 없습니다.').waitFor()
+    await selectMetric('part')
+    await page.getByText('근력 기록이 없습니다.').waitFor()
     await fill('시작일',dateAt(-366))
     await page.getByText('조회 기간을 1일부터 366일 이내로 선택하세요.').waitFor()
     rows.sessions=Array.from({length:101},(_,index)=>fixture(-index))

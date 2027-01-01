@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import InbodyTrends from '~/features/workout/components/InbodyTrends.vue'
+import { duration } from '~/features/workout/types/workout'
 import { metrics, monday, type Metric, type Point } from '~/features/workout/types/trends'
 import WorkoutRules from '~/features/workout/components/WorkoutRules.vue'
 import WorkoutApiKey from '~/features/workout/components/WorkoutApiKey.vue'
@@ -74,7 +75,7 @@ async function load() {
       return
     }
     const priorPeriod = comparison.value
-    const detail = tab.value==='sessions' || (tab.value==='charts' && ['part','exercise','distance'].includes(metric.value))
+    const detail = tab.value==='sessions' || (tab.value==='charts' && ['exercise','distance'].includes(metric.value))
     const bodyOnly = tab.value==='inbody' || chartBody.value
     if (tab.value==='sessions') {
       void api.sessions(shiftDate(end,-30),shiftDate(end,-1)).then(rows=>{
@@ -244,7 +245,7 @@ onUnmounted(() => window.removeEventListener('focus', refresh))
             <div><small>총 중량</small><strong>{{ stats.totals.volume_kg.toLocaleString('ko-KR') }} kg</strong></div>
           </div>
           <small v-if="stats.totals.excluded_count">부분 합계 · 중량 계산 불가 {{ stats.totals.excluded_count }}세트 제외</small>
-          <p v-if="stats.totals.cardio_seconds">유산소 {{ (stats.totals.cardio_seconds/60).toLocaleString('ko-KR') }}분</p>
+          <p v-if="stats.totals.cardio_seconds">유산소 {{ duration(stats.totals.cardio_seconds) }}</p>
           <div v-if="comparison && previous?.totals.days && stats.totals.days" class="detail">
             <small>{{ comparison.start }} ~ {{ comparison.end }} 대비</small>
             <p>운동일 {{ (stats.totals.days - previous.totals.days).toLocaleString('ko-KR',{signDisplay:'exceptZero'}) }}일 ·
